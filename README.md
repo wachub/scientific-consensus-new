@@ -1,6 +1,6 @@
 # Scientific Consensus Protocol (SCP)
 
-**Service v0.4.0 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
+**Service v0.4.1 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
 
 A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
 
@@ -30,6 +30,30 @@ python -m scripts.demo_api
 ```
 
 This enrolls new synthetic identities, submits signed claims, forecasts, observations and reviews, then reads the calculated consensus and reputation back from the API. Use only on a test deployment; these synthetic events persist in the database.
+
+## Optional HTTPS and client access control
+
+Local development stays loopback-only. For a private research team, the
+optional [Nginx deployment](DEPLOYMENT.md#https-deployment) terminates verified
+TLS 1.2/1.3, requires bearer credentials for all scientific endpoints, limits
+requests, and removes the backend's direct host port. The administrator token
+remains separate from the ordinary client token; signed events are still
+verified exactly as before.
+
+On a **local test deployment** (Docker Compose >= 2.24.4 and OpenSSL):
+
+```sh
+python scripts/init_env.py              # first time only
+python scripts/init_env.py --add-access-token  # existing .env; safe to repeat
+python scripts/init_tls.py              # local self-signed test certificate
+docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+curl --cacert tls/fullchain.pem https://127.0.0.1:8443/health/live
+```
+
+For real remote use, supply a trusted certificate for your DNS name and
+explicitly configure the bind address/port. See the deployment guide for
+client commands, certificate renewal and operational requirements. Never
+disable certificate verification.
 
 ## Cross-disciplinary extension
 
@@ -154,7 +178,7 @@ python -m benchmarks.stress --out evaluation/reproduced/stress
 
 PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
 
-Deployment defaults to loopback-only HTTP; remote use needs TLS, request/rate controls, appropriate data-access policy, backups and an independently reviewed operational configuration. Public read endpoints expose submitted claim and evidence metadata. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.
+Deployment defaults to loopback-only HTTP for development. The opt-in Nginx HTTPS profile supplies basic bearer access control, TLS and request/rate controls; remote operation still needs trusted certificate provisioning/renewal, firewall and data-access policy, backups, secret rotation and operational review. Ordinary members of a secured deployment can read all submitted claim and evidence metadata; this is a shared private workspace, not multi-tenant access control. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.
 
 ### Published scientific data case study
 

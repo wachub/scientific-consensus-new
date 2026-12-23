@@ -10,3 +10,6 @@ __pycache__/
 
 # Locally regenerated benchmarks (published results stay in evaluation/results)
 evaluation/reproduced/
+
+# TLS certificates and private keys for the opt-in HTTPS deployment.
+/tls/

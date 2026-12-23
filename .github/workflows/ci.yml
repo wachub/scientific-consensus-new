@@ -78,9 +78,47 @@ jobs:
           claim=$(python -c "import json; print(json.load(open('/tmp/scp-demo-chemistry2.json'))['claim_id'])")
           python -m scripts.demo_plan --api http://127.0.0.1:8000 --claim-ref "$claim" > /tmp/scp-plan-after.json
           cmp /tmp/scp-plan-before.json /tmp/scp-plan-after.json
+      - name: Start the credential-protected HTTPS deployment
+        run: |
+          python scripts/init_tls.py
+          docker compose -f compose.yaml -f compose.https.yaml config --quiet
+          docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+          docker compose -f compose.yaml -f compose.https.yaml exec -T proxy nginx -t -c /etc/nginx/scp.conf
+          python - <<'PY'
+          import json, subprocess
+          compose=['docker','compose','-f','compose.yaml','-f','compose.https.yaml']
+          for service in ('api','db'):
+              cid=subprocess.check_output(compose+['ps','-q',service],text=True).strip()
+              assert cid
+              ports=json.loads(subprocess.check_output(
+                  ['docker','inspect','--format','{{json .HostConfig.PortBindings}}',cid],text=True))
+              assert not ports, (service,ports)
+          PY
+      - name: Verify HTTPS, access controls and signed workflow
+        env:
+          SCP_API_URL: https://127.0.0.1:8443
+          SCP_CA_FILE: tls/fullchain.pem
+        run: |
+          python -m scripts.test_https
+          # Allow the per-IP token bucket to recover between tests.
+          sleep 5
+          python -m scripts.demo_api --profile biology.measurement@2 > /tmp/scp-secure-demo.json
+          claim=$(python -c "import json; print(json.load(open('/tmp/scp-secure-demo.json'))['claim_id'])")
+          python -m scripts.demo_plan --api "$SCP_API_URL" --claim-ref "$claim" > /tmp/scp-secure-plan.json
+          python - <<'PY'
+          import json
+          report=json.load(open('/tmp/scp-secure-plan.json'))
+          assert report['claim_assessments'][0]['status']=='REPLICATED_SUPPORT'
+          assert report['physical_feasibility']=='NOT_VERIFIED'
+          PY
+          sleep 5
+          python -m scripts.test_https --rate-limit
       - name: Collect logs on failure
         if: failure()
-        run: docker compose logs --tail=100
+        run: docker compose -f compose.yaml -f compose.https.yaml logs --tail=100
       - name: Remove disposable CI containers and volume
         if: always()
-        run: docker compose down -v
+        run: |
+          if [ -f .env ]; then
+            docker compose -f compose.yaml -f compose.https.yaml down -v --remove-orphans
+          fi

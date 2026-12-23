@@ -1,7 +1,9 @@
 """Check a fictional token-transfer workflow locally or through the SCP API."""
 import argparse
 import json
-from urllib.request import Request,urlopen
+from urllib.request import Request
+
+from scripts.client_auth import read_settings, setting, validate_base, client_opener
 
 from scp.plan_examples import synthetic_plan
 from scp.plans import verify_plan
@@ -14,11 +16,18 @@ def main():
     args=parser.parse_args()
     plan=synthetic_plan(args.claim_ref)
     if args.api:
-        if not args.api.startswith(("http://127.0.0.1:","http://localhost:","https://")):
-            raise SystemExit("Use a loopback or verified HTTPS API")
-        request=Request(args.api.rstrip("/")+"/v1/plans/check",data=json.dumps(plan).encode("utf-8"),
-                        headers={"Content-Type":"application/json"})
-        with urlopen(request,timeout=30) as response:
+        try:
+            base = validate_base(args.api)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        settings = read_settings()
+        headers = {"Content-Type":"application/json"}
+        access = setting("SCP_ACCESS_TOKEN", settings)
+        if access:
+            headers["Authorization"] = "Bearer " + access
+        request=Request(base+"/v1/plans/check",data=json.dumps(plan).encode("utf-8"),
+                        headers=headers)
+        with client_opener(settings).open(request,timeout=30) as response:
             report=json.load(response)
     else:
         report=verify_plan(plan)

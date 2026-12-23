@@ -1,13 +1,12 @@
 """Run a synthetic, signed SCP workflow against a running local API."""
 import argparse
 import json
-import os
 import uuid
-from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.request import Request
 from urllib.parse import urlencode
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from scripts.client_auth import read_settings, setting, validate_base, client_opener
 from scp.core import digest, make_event, VERSION, PROFILE_VERSION
 from scp.profiles.examples import EXAMPLES, synthetic_claim, synthetic_observation
 from scp.quantities import DEFAULT_UNITS, exact, render
@@ -17,15 +16,17 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile",choices=sorted(EXAMPLES),help="use a typed scientific profile rather than legacy v0.1")
     args=parser.parse_args()
-    envfile = Path(".env")
-    settings = dict(line.split("=",1) for line in envfile.read_text().splitlines()
-                    if line and not line.startswith("#") and "=" in line) if envfile.exists() else {}
-    token = os.getenv("SCP_ADMIN_TOKEN") or settings.get("SCP_ADMIN_TOKEN")
+    settings = read_settings()
+    token = setting("SCP_ADMIN_TOKEN", settings)
+    access = setting("SCP_ACCESS_TOKEN", settings)
     if not token:
         raise SystemExit("Set SCP_ADMIN_TOKEN or generate .env using scripts/init_env.py")
-    base = os.getenv("SCP_API_URL", "http://127.0.0.1:"+settings.get("SCP_PORT","8000")).rstrip("/")
-    if not base.startswith(("http://127.0.0.1:", "http://localhost:", "https://")):
-        raise SystemExit("Use a loopback API or verified HTTPS endpoint")
+    try:
+        base = validate_base(setting("SCP_API_URL", settings,
+                                     "http://127.0.0.1:"+settings.get("SCP_PORT","8000")))
+    except ValueError as exc:
+        raise SystemExit(str(exc))
+    opener = client_opener(settings)
     suffix = uuid.uuid4().hex[:12]
     claim=synthetic_claim(args.profile,suffix) if args.profile else {
         "domain":"measurement","predicate":"Synthetic demo benchmark",
@@ -34,10 +35,11 @@ def main():
 
     def call(path, data=None, admin=False):
         headers = {"Content-Type":"application/json"} if data is not None else {}
-        if admin:
-            headers["Authorization"] = "Bearer " + token
+        credential = token if admin else access
+        if credential:
+            headers["Authorization"] = "Bearer " + credential
         req = Request(base+path, data=json.dumps(data).encode() if data is not None else None, headers=headers)
-        with urlopen(req, timeout=30) as response:
+        with opener.open(req, timeout=30) as response:
             return json.load(response)
 
     names = ["institution", "independent", "lab1", "lab2", "curator", "resolver"]

@@ -122,5 +122,70 @@ class TransportTests(unittest.TestCase):
         self.assertIn("security",schema["paths"]["/v1/agents"]["post"])
 
 
+ACCESS = "member-only-" + "b"*40
+
+
+class AccessControlTests(unittest.TestCase):
+    def setUp(self):
+        self.store = ContractStub()
+        self.client = TestClient(create_app(self.store, TOKEN, ACCESS))
+        self.member = {"Authorization": "Bearer "+ACCESS}
+        self.admin = {"Authorization": "Bearer "+TOKEN}
+
+    def tearDown(self):
+        self.client.close()
+
+    def test_all_scientific_routes_and_schema_require_credentials(self):
+        for method, path in [
+            ("GET","/v1/profiles"), ("GET","/v1/units"), ("GET","/v1/events"),
+            ("GET","/v1/claims/known"), ("GET","/v1/agents/known"),
+            ("GET","/v1/agents/known/reputation?domain=measurement"),
+            ("POST","/v1/events"), ("POST","/v1/plans/check"),
+            ("POST","/v1/agents"), ("GET","/openapi.json"),
+        ]:
+            with self.subTest(path=path):
+                response = self.client.request(method, path)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.store.payloads, [])
+
+    def test_member_and_admin_permissions(self):
+        self.assertEqual(self.client.get("/v1/profiles",headers=self.member).status_code,200)
+        self.assertEqual(self.client.get("/v1/profiles",headers=self.admin).status_code,200)
+        self.assertEqual(self.client.post("/v1/events",json={},headers=self.member).status_code,201)
+        self.assertEqual(self.client.post("/v1/plans/check",json=synthetic_plan(),headers=self.member).status_code,200)
+        self.assertEqual(self.client.post("/v1/agents",json={"signer":"new"},headers=self.member).status_code,403)
+        self.assertEqual(self.client.post("/v1/agents",json={"signer":"new"},headers=self.admin).status_code,201)
+        self.assertEqual(self.store.payloads,[{}, {"signer":"new"}])
+
+    def test_malformed_or_duplicate_credentials_and_spoofed_headers(self):
+        for headers in [
+            {"Authorization":"Basic "+ACCESS},
+            {"Authorization":"Bearer wrong"},
+            {"X-Forwarded-For":"127.0.0.1","X-Forwarded-Proto":"https"},
+            [("Authorization","Bearer "+ACCESS),("Authorization","Bearer "+TOKEN)],
+            {"Authorization":"Bearer "+ACCESS+", Bearer "+TOKEN},
+        ]:
+            with self.subTest(headers=type(headers).__name__):
+                self.assertEqual(self.client.post("/v1/events", json={},headers=headers).status_code,401)
+        self.assertEqual(self.store.payloads, [])
+
+    def test_health_docs_and_no_plain_http_redirects(self):
+        self.assertEqual(self.client.get("/health/live").status_code,200)
+        self.assertEqual(self.client.get("/health/ready").status_code,200)
+        self.assertEqual(self.client.get("/openapi.json",headers=self.member).status_code,200)
+        self.assertEqual(self.client.get("/docs",headers=self.member).status_code,404)
+        result=self.client.get("/v1/profiles/",headers=self.member,follow_redirects=False)
+        self.assertEqual(result.status_code,404)
+        self.assertEqual(result.headers["Cache-Control"],"no-store")
+
+    def test_configuration_fails_closed(self):
+        for bad in ("","short",TOKEN,"a"*32+" ","é"*40):
+            with self.subTest(case=len(bad)):
+                with self.assertRaises(RuntimeError):
+                    create_app(self.store,TOKEN,bad)
+
+
 if __name__ == "__main__":
     unittest.main()

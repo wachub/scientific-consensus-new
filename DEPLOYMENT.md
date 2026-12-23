@@ -14,14 +14,15 @@
 
 ## Configuration
 
-Run `python scripts/init_env.py` to create `.env` with three independent random secrets. Keep that file private and restrict access to Docker. Compose requires those secrets, creates the owner and a non-owner runtime user when the database volume is new, and does not publish the database port.
+Run `python scripts/init_env.py` to create `.env` with four independent random secrets (including the optional HTTPS member credential). Keep that file private and restrict access to Docker. Compose requires those secrets, creates the owner and a non-owner runtime user when the database volume is new, and does not publish the database port.
 
 | Setting | Default or purpose |
 |---|---|
 | `POSTGRES_PASSWORD` | generated owner credential |
 | `SCP_DB_PASSWORD` | generated runtime role credential |
 | `SCP_ADMIN_TOKEN` | generated bearer token (minimum 32 UTF-8 bytes) |
-| `SCP_PORT` | 8000, bound to 127.0.0.1 only |
+| `SCP_PORT` | 8000, bound to 127.0.0.1 only in local mode |
+| `SCP_ACCESS_TOKEN` | Separate random member credential; required in HTTPS mode |
 | `SCP_MAX_EVENTS` | 10,000 accepted events (configurable up to 1,000,000) |
 | `SCP_MAX_AGENTS` | 1,000 enrolled identities (configurable up to 100,000) |
 
@@ -85,7 +86,7 @@ The Compose demo uses fictional observations and identities and must not be run 
 
 ## Operating boundaries
 
-- Bindings are loopback-only by default; do not expose the API publicly without TLS termination, rate limits, access control, private networking and explicit policies about evidence disclosure. All read endpoints are unauthenticated in this build. Event signatures authenticate authors, not facts.
+- Default development bindings are loopback-only; local read endpoints are unauthenticated. Use the opt-in [HTTPS deployment](#https-deployment) for a credential-protected shared workspace. Event signatures authenticate authors, not facts; data-access and disclosure policy remain external.
 - Use a separate test database; never run tests or synthetic demos against a live scientific deployment. The default volume retains data on `docker compose down`. Removing the named volume destroys the database.
 - The password used to initialize a PostgreSQL role is not changed by editing an environment variable after first start. Coordinate credential rotation with database role changes and API configuration. Admin token rotation is via service configuration; agent key revocation/rotation remains unimplemented.
 - Back up the PostgreSQL volume/database and roles, retain protected copies, and test restoration in an isolated database. For example, an authorized owner can create a logical backup using `docker compose exec -T db pg_dump -U scp_owner -d scp -Fc > scp.dump`. The dump contains claim data; protect and never publish it. Separately retain role/grant and deployment configuration for recovery.
@@ -95,3 +96,141 @@ The Compose demo uses fictional observations and identities and must not be run 
 ## Lower-level certificate API
 
 `GET /v1/units` advertises the exact linear unit manifest; `POST /v1/plans/check` validates a bounded abstract resource/fact witness. Conditional checks do not write events or increment agent sequences. Referenced claim statuses are read in one consistent PostgreSQL snapshot; unknown references are explicit. This endpoint is not an experiment planner or authorization system. See [FOUNDATIONS.md](FOUNDATIONS.md).
+
+
+## HTTPS deployment
+
+The opt-in overlay uses an official Nginx stable release series as a
+reverse proxy. It provides a small, private, single-authority service,
+not a multi-tenant identity platform. Use Docker Engine and Docker Compose
+**2.24.4 or later** (the overlay uses `!reset` to remove the API port mapping).
+
+### Local trial with a verified test certificate
+
+From the repository root:
+
+```sh
+python scripts/init_env.py                    # only for a NEW deployment
+python scripts/init_env.py --add-access-token # for an existing deployment; idempotent
+python scripts/init_tls.py                    # OpenSSL, new tls/ directory only
+
+docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+curl --cacert tls/fullchain.pem https://127.0.0.1:8443/health/live
+```
+
+The generated certificate is self-signed, valid for seven days and scoped to
+loopback names/IPs. The key is created with a restrictive umask and neither
+the certificate nor key is overwritten by the generator. It is **not** for
+public deployment. HTTPS is bound to loopback unless explicitly changed. In
+this mode the API and database have no published host ports. Stop the secured
+stack with `docker compose -f compose.yaml -f compose.https.yaml down`
+(no `-v` if retaining data). Use this same two-file Compose command for
+logs, upgrades, restarts and health checks; do not revert to the local profile
+on a remotely accessible host.
+
+### Authorization
+
+| Role | Credential | Permissions |
+|---|---|---|
+| Anonymous | None | Minimal liveness only at the proxy |
+| Member | `SCP_ACCESS_TOKEN` | Read scientific state, submit signed events, check workflow certificates |
+| Administrator | `SCP_ADMIN_TOKEN` | All member permissions plus identity enrollment |
+
+Use `Authorization: Bearer <credential>`. The two tokens must differ;
+initialization generates independent 256-bit random values. The HTTPS
+profile refuses to start if the member credential is missing, malformed or
+equal to the administrator credential. Unauthorized requests receive 401;
+members attempting enrollment receive 403. The internal readiness endpoint
+is available to the container health check but not through Nginx. The OpenAPI
+JSON schema requires bearer authentication; interactive Swagger/ReDoc pages
+are disabled in this profile. Ed25519 event authorship and all scientific
+role checks remain independent of transport authentication.
+
+All members can read the same scientific records. The member credential is
+a shared workspace secret, **not** individual user identity, per-project
+authorization, or proof of event authorship. Do not share the admin token
+with ordinary agents. Store both tokens securely, not in a URL, source control,
+or command-line history; load them from a protected local environment or
+secret manager. Use a separate deployment/database for data with different
+visibility requirements. Rotate the member credential by securely replacing
+its value in `.env` and recreating the API container using the overlay; all
+clients must update their token. Rotate the administrator credential
+separately. Agent signing-key revocation is still unimplemented.
+
+Example from a trusted shell using credentials provided via the environment:
+
+```sh
+# SCP_ACCESS_TOKEN is the ordinary member secret (not the admin secret).
+# curl -K reads the credential via stdin rather than passing it as argv.
+printf 'header = "Authorization: Bearer %s"\n' "$SCP_ACCESS_TOKEN" |
+  curl --config - --cacert tls/fullchain.pem https://127.0.0.1:8443/v1/profiles
+
+# Demo scripts read generated, unquoted .env entries or exported variables.
+# The API demo uses the admin credential only for synthetic identity enrollment.
+SCP_API_URL=https://127.0.0.1:8443 SCP_CA_FILE=tls/fullchain.pem \
+  python -m scripts.demo_api --profile biology.measurement@2
+SCP_CA_FILE=tls/fullchain.pem python -m scripts.demo_plan --api https://127.0.0.1:8443
+```
+
+The demo clients verify certificates and hostnames and do not follow redirects,
+so credentials cannot be sent by them to a redirect target. A custom CA file is
+optional when using a certificate trusted by the operating system. Do not run
+synthetic demos on a real research database.
+
+### Real remote endpoint and certificate lifecycle
+
+1. Provision a DNS name and obtain a certificate and private key from a
+   trusted certificate authority (or your institution's private CA). Place
+   the full chain in `fullchain.pem` and key in `privkey.pem` in a protected
+   directory mounted read-only by Nginx. Set `SCP_TLS_DIR` in `.env` to
+   that directory. Use regular files or ensure any links resolve inside the
+   mounted directory. Do not make the private key world-readable.
+2. Explicitly set `SCP_HTTPS_BIND=0.0.0.0` and `SCP_HTTPS_PORT=443` in
+   `.env` (or bind to a specific private interface). Allow only intended
+   clients/networks through the host and infrastructure firewalls. Disable
+   any old externally accessible API or database port forwarding.
+3. Start the two-file deployment and verify the real hostname with a
+   certificate-validating client. Only HTTPS is served; port 80 is not
+   opened. Cert issuance and renewal are deliberately external, not ACME
+   automation inside SCP. For a public DNS name with HTTPS-only operation,
+   consider HSTS appropriate to your domain after verifying the deployment.
+4. Renew certificates before expiry. Update the files atomically within
+   the mounted directory, validate and reload Nginx:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.https.yaml exec -T proxy nginx -t -c /etc/nginx/scp.conf
+   docker compose -f compose.yaml -f compose.https.yaml exec -T proxy nginx -c /etc/nginx/scp.conf -s reload
+   ```
+
+   Verify certificate chain, expiry, hostname and successful authenticated
+   requests from a real client after each renewal. Keep images patched
+   (`docker compose -f compose.yaml -f compose.https.yaml pull` and rebuild
+   the API periodically), back up the database and test recovery.
+
+### Gateway limits and security boundary
+
+- TLS 1.2/1.3 only, no plaintext endpoint, no upstream proxy-header trust.
+- 64 KiB maximum request body (also enforced by SCP), per-source-IP request
+  rate 10/s with burst 40, and 16 concurrent active connections; 429 when
+  limited. Timeouts and Uvicorn concurrency limits bound ordinary load.
+  The IP observed by Nginx is used, not client-supplied forwarded headers.
+  Shared NATs consume one bucket; tune deliberately for your network. These
+  are not distributed denial-of-service protection.
+- Read-only proxy filesystem, minimal capabilities, unprivileged workers,
+  private key read-only from the host, no public database or API port.
+  HTTP responses prevent caching of authenticated API state. Normal gateway
+  access logs omit headers and request targets; error logs may contain
+  request metadata and must be kept private.
+- The proxy accepts trusted-domain requests by DNS/TLS convention; there is
+  no application-level domain allowlist. No external identity provider,
+  per-agent access tokens, tenant isolation, automated certificate renewal
+  or independent security audit are claimed. Docker host administrators
+  retain access to the database, credentials and private key.
+- The local Compose configuration remains an unauthenticated developer
+  mode except for enrollment/signatures. Use the HTTPS overlay consistently
+  on a shared service. Always independently verify the host firewall,
+  certificate, backups, data policy and operational configuration.
+
+The CI integration test exercises actual Nginx TLS, token authorization,
+request-body and request-rate limits, direct port closure, signed workflows
+and linked certificate checking on a disposable Compose stack.

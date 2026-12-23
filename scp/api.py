@@ -69,7 +69,7 @@ async def json_body(request: Request):
 
 # Routes accept the exact signed wire objects; no Pydantic coercion of integers,
 # booleans or signatures and no float conversion ahead of verification.
-def create_app(store=None, admin_token=None):
+def create_app(store=None, admin_token=None, access_token=None):
     if store is None:
         dsn = os.environ.get("SCP_DATABASE_URL", "")
         connection = {} if dsn else {
@@ -84,14 +84,57 @@ def create_app(store=None, admin_token=None):
     token = admin_token if admin_token is not None else os.environ["SCP_ADMIN_TOKEN"]
     if len(token.encode("utf-8")) < 32:
         raise RuntimeError("SCP_ADMIN_TOKEN must be at least 32 bytes")
-    app = FastAPI(title="Scientific Consensus Protocol", version="0.4.0")
+    # In the local profile the access token is absent. The HTTPS profile
+    # requires it at Compose interpolation and validates it here on startup.
+    access = access_token if access_token is not None else os.getenv("SCP_ACCESS_TOKEN")
+    if access is not None:
+        for name, value in (("SCP_ACCESS_TOKEN", access), ("SCP_ADMIN_TOKEN", token)):
+            if (not value.isascii() or not value.isprintable()
+                    or any(c.isspace() for c in value) or len(value) < 32):
+                raise RuntimeError(f"{name} must contain at least 32 printable non-space ASCII characters in access-controlled mode")
+        if secrets.compare_digest(access.encode("utf-8"), token.encode("utf-8")):
+            raise RuntimeError("SCP_ACCESS_TOKEN and SCP_ADMIN_TOKEN must be different")
 
-    def admin(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
-        if credentials is None or not secrets.compare_digest(
-            credentials.credentials.encode("utf-8"), token.encode("utf-8")
-        ):
+    app = FastAPI(title="Scientific Consensus Protocol", version="0.4.1",
+                  docs_url=None if access is not None else "/docs",
+                  redoc_url=None if access is not None else "/redoc",
+                  redirect_slashes=access is None)
+
+    def credential_matches(candidate, expected):
+        return expected is not None and secrets.compare_digest(
+            candidate.encode("utf-8"), expected.encode("utf-8"))
+
+    if access is not None:
+        @app.middleware("http")
+        async def require_access(request: Request, call_next):
+            # Only minimal health probes are anonymous. All scientific
+            # endpoints (including the schema) share the same auth boundary.
+            is_probe = (request.method in ("GET", "HEAD")
+                        and request.url.path in ("/health/live", "/health/ready"))
+            if not is_probe:
+                values = request.headers.getlist("authorization")
+                parts = values[0].split() if len(values) == 1 else []
+                if (len(parts) != 2 or parts[0].lower() != "bearer"
+                        or not (credential_matches(parts[1], access)
+                                or credential_matches(parts[1], token))):
+                    return JSONResponse(status_code=401,
+                                        content={"detail": "SCP access authentication required"},
+                                        headers={"WWW-Authenticate": "Bearer",
+                                                 "Cache-Control": "no-store"})
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+    def admin(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+        if credentials is None or len(request.headers.getlist("authorization")) != 1:
             raise HTTPException(401, "administrator authentication required",
                                 headers={"WWW-Authenticate": "Bearer"})
+        if credential_matches(credentials.credentials, token):
+            return
+        if credential_matches(credentials.credentials, access):
+            raise HTTPException(403, "administrator permission required")
+        raise HTTPException(401, "administrator authentication required",
+                            headers={"WWW-Authenticate": "Bearer"})
 
     @app.exception_handler(ProtocolError)
     async def invalid(_, exc):

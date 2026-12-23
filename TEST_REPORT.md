@@ -128,3 +128,23 @@ integration test using a published-data subset, and a full offline empirical
 benchmark CI step. Local test discovery: **71 tests, 63 passed, eight PostgreSQL
 tests skipped** because no disposable database was configured locally. CI
 verification is tracked separately. No protocol or storage semantics changed.
+
+## Service v0.4.1: optional private HTTPS deployment
+
+The local unit/contract suite discovered **79 tests: 71 passed and eight
+PostgreSQL integration tests were skipped** without a disposable DB. Eight new
+checks cover access-required endpoints, member/admin authorization, malformed
+and duplicate credentials, health/schema behavior, invalid/equal tokens,
+safe client origins/redirect rejection and credential bootstrap/migration.
+The OpenSSL local certificate generator created the expected localhost,
+IPv4 and IPv6 SANs; private key and .env file modes were 0600.
+Python compilation and YAML syntax checks passed. No wire, scientific
+consensus or database semantics changed.
+
+Docker and Nginx are not installed in the local development environment.
+The extended GitHub Actions workflow runs the previous PostgreSQL and Docker
+checks, then launches the real Nginx HTTPS overlay, checks removed backend host
+ports, validates TLS trust and TLS versions, authentication and limits, runs
+a signed workflow and linked plan over HTTPS, and tests HTTP 429 responses.
+See the CI run for the corresponding implementation commit for live results;
+the local contract tests do not replace that deployment test or a security audit.
