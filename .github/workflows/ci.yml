@@ -32,6 +32,8 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Benchmark smoke run (not publication results)
         run: python -m benchmarks.run --quick --out /tmp/scp-benchmark
+      - name: Additional stress and calibration smoke run
+        run: python -m benchmarks.stress --quick --out /tmp/scp-stress
       - run: python scripts/init_env.py
       - run: docker compose config --quiet
       - run: docker compose up -d --build --wait

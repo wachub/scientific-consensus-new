@@ -92,3 +92,18 @@ and [evaluation/METHODOLOGY.md](evaluation/METHODOLOGY.md).
 - Reduced benchmark smoke run completed (144 forecast cases, 18 evidence trials, 40 workflow checks and vector plot generation).
 - Docker build, health checks, signed cross-disciplinary workflows, evidence-linked certificate checking and container-recreation persistence all passed.
 - These are implementation checks, not real-world scientific validation.
+
+## Supplementary stress evaluation
+
+See [evaluation/STRESS_REPORT.md](evaluation/STRESS_REPORT.md).
+
+- The full additional 14,400-case stress benchmark ran twice on fresh seeds
+  100–111, with all 15 non-timing raw/summary/config files byte-for-byte identical.
+- Five new regression tests: partial disclosure, exact-copy expression checked
+  against signed events, resolution selection/label integrity, selective
+  adjudication, and isolated calibration training. Local suite: 67 discovered,
+  60 passed, seven PostgreSQL tests skipped without a local disposable DB.
+- Reduced stress smoke run completed locally (72 disclosure and 64 adjudication
+  cases and four SVG figures).
+- No protocol or database semantics changed; the optional calibration transform
+  is an evaluation baseline, not part of production consensus.

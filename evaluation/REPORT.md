@@ -296,3 +296,10 @@ non-timing raw/summary files byte-for-byte, including all 8,640 forecasts, all
 labels, decisions and rejection reasons matched exactly after excluding runtime. The existing v0.4.0 GitHub Actions
 integration results remain documented in [TEST_REPORT.md](../TEST_REPORT.md).
 The new [GitHub Actions run 51340414212](https://github.com/wachub/scientific-consensus-new/actions/runs/51340414212) passed at evaluation commit `5d27b6c2a7d094b1266545f9adc859b0826edb0b`: all 62 tests passed, including seven actual PostgreSQL integration tests, followed by the benchmark smoke run, Docker build/health, seven signed workflows, linked plan checking and persistence after container recreation. This does not change the scope of the separate in-memory performance benchmark.
+
+## Supplementary evaluation
+
+See [STRESS_REPORT.md](STRESS_REPORT.md) for the additional fresh-seed stress
+experiments on partial provenance disclosure, adjudication quality/selection,
+and held-out calibration transfer, and [ABSTRACT_REVISED.md](ABSTRACT_REVISED.md)
+for an updated conference abstract. The primary evaluation above is unchanged.

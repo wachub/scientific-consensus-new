@@ -137,6 +137,19 @@ python -m benchmarks.run --quick --out /tmp/scp-benchmark-smoke
 python -m benchmarks.run --out evaluation/reproduced
 ```
 
+### Additional stress evaluation
+
+A [fresh-seed supplementary evaluation](evaluation/STRESS_REPORT.md)
+quantifies partial provenance concealment, noisy and selectively reported
+experimental outcomes, and held-out calibration transfer (14,400 additional
+paired forecast cases). The exploratory calibration map is not part of SCP's
+consensus policy. [Supplementary measurements and figures](evaluation/stress_results/)
+and a [revised conference abstract](evaluation/ABSTRACT_REVISED.md) are available.
+
+```sh
+python -m benchmarks.stress --out evaluation/reproduced/stress
+```
+
 ## Scope and limitations
 
 PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
