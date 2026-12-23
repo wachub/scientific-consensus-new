@@ -1,1 +1,4 @@
-cryptography>=42
+cryptography==50.0.0
+fastapi==0.141.1
+uvicorn==0.52.1
+psycopg[binary]==3.2.13

@@ -1,0 +1,179 @@
+"""Real PostgreSQL integration tests: run only with a disposable admin database."""
+import json
+import os
+import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+from fastapi.testclient import TestClient
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from scp.api import create_app
+from scp.core import digest, make_event
+from scp.store import PostgresStore
+
+ADMIN_DSN = os.getenv("SCP_TEST_DATABASE_URL")
+TOKEN = "test-only-" + "A"*40
+
+
+@unittest.skipUnless(ADMIN_DSN, "set SCP_TEST_DATABASE_URL to a fresh disposable PostgreSQL database")
+class DatabaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Never drop or reuse an existing SCP schema. Test URL must be an empty
+        # throwaway DB for which the caller has schema/role creation permissions.
+        cls.role = "scp_test_" + uuid.uuid4().hex
+        cls.password = uuid.uuid4().hex
+        with psycopg.connect(ADMIN_DSN, autocommit=True) as c:
+            exists = c.execute("SELECT to_regnamespace('scp') IS NOT NULL").fetchone()[0]
+            if exists:
+                raise RuntimeError("Test database already has an scp schema; refusing to use it")
+            c.execute(Path("db/001_schema.sql").read_text())
+            c.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(cls.role), sql.Literal(cls.password)))
+            for command in [
+                "GRANT USAGE ON SCHEMA scp TO {}",
+                "GRANT SELECT ON scp.schema_version TO {}",
+                "GRANT SELECT, INSERT ON scp.agents, scp.events TO {}",
+                "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA scp TO {}",
+            ]:
+                c.execute(sql.SQL(command).format(sql.Identifier(cls.role)))
+        cls.app_dsn = make_conninfo(ADMIN_DSN, user=cls.role, password=cls.password)
+        cls.store = PostgresStore(cls.app_dsn)
+
+    @classmethod
+    def tearDownClass(cls):
+        # Only objects just created by this test class in the disposable DB.
+        with psycopg.connect(ADMIN_DSN, autocommit=True) as c:
+            c.execute("DROP SCHEMA scp CASCADE")
+            c.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(cls.role)))
+
+    def setUp(self):
+        self.client = TestClient(create_app(self.store, TOKEN))
+        self.suffix = uuid.uuid4().hex[:12]
+        self.keys = {}
+        self.seq = {}
+
+    def tearDown(self):
+        self.client.close()
+
+    def register(self, name, roles=(), prior=None, group=None):
+        signer = name + "-" + self.suffix
+        key = Ed25519PrivateKey.generate()
+        payload = {"signer": signer, "public_key": key.public_key().public_bytes_raw().hex(),
+                   "control_group": group or signer, "roles": list(roles), "prior_bps": prior or {}}
+        r = self.client.post("/v1/agents", json=payload, headers={"Authorization": "Bearer "+TOKEN})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.keys[signer] = key
+        self.seq[signer] = 0
+        return signer, payload
+
+    def send(self, signer, kind, payload):
+        n = self.seq[signer] + 1
+        event = make_event(self.keys[signer], signer, n, kind, payload)
+        response = self.client.post("/v1/events", json=event)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.seq[signer] = n
+        return response.json()["result_id"], event
+
+    def propose(self, signer, label="claim"):
+        return self.send(signer, "claim", {"domain": "measurement", "predicate": label,
+                                          "context": {"case": self.suffix}})
+
+    def test_auth_registration_and_immutable_registry(self):
+        s, p = self.register("enrollment")
+        self.assertEqual(self.client.post("/v1/agents", json=p).status_code, 401)
+        headers = {"Authorization": "Bearer "+TOKEN}
+        self.assertEqual(self.client.post("/v1/agents", json=p, headers=headers).status_code, 200)
+        self.assertEqual(self.client.post("/v1/agents", json={**p,"control_group":"other"}, headers=headers).status_code, 409)
+        self.assertEqual(self.client.post("/v1/agents", json={**p,"signer":"different"}, headers=headers).status_code, 409)
+        self.assertEqual(self.client.get("/v1/agents/"+s).json()["last_sequence"], 0)
+        self.assertEqual(self.client.get("/health/ready").status_code, 200)
+        self.assertEqual(self.client.get("/v1/agents/nonexistent").status_code, 404)
+
+    def test_signed_events_exact_retry_and_rollback(self):
+        a, _ = self.register("rollback")
+        cid, signed = self.propose(a)
+        r = self.client.post("/v1/events", json=signed)
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["created"])
+        forged = make_event(self.keys[a], a, 2, "forecast", {"claim_id": cid, "p_bps": 9000, "evidence_ids":[]})
+        forged["payload"]["p_bps"] = 8000
+        self.assertEqual(self.client.post("/v1/events", json=forged).status_code, 422)
+        invalid = make_event(self.keys[a], a, 2, "forecast", {"claim_id": cid, "p_bps": True, "evidence_ids":[]})
+        self.assertEqual(self.client.post("/v1/events", json=invalid).status_code, 422)
+        self.assertEqual(self.client.get("/v1/agents/"+a).json()["last_sequence"], 1)
+        self.send(a, "forecast", {"claim_id":cid,"p_bps":9000,"evidence_ids":[]})
+        self.assertEqual(self.client.get("/v1/agents/"+a).json()["last_sequence"], 2)
+        self.assertEqual(self.client.get("/v1/claims/"+cid).json()["consensus"]["status"], "PROVISIONAL")
+
+    def test_concurrent_exact_duplicate_and_competing_sequence(self):
+        a, _ = self.register("race")
+        payload = {"domain":"measurement","predicate":"race", "context":{"case":self.suffix}}
+        e = make_event(self.keys[a], a, 1, "claim", payload)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda _: self.client.post("/v1/events", json=e), range(6)))
+        self.assertEqual(sorted(r.status_code for r in results), [200]*5+[201])
+        self.assertEqual(len({r.json()["position"] for r in results}), 1)
+        seq2 = [make_event(self.keys[a], a, 2, "claim", {**payload,"predicate":f"race {i}"}) for i in range(2)]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda event:self.client.post("/v1/events",json=event), seq2))
+        self.assertEqual(sorted(r.status_code for r in outcomes), [201,422])
+        self.assertEqual(self.client.get("/v1/agents/"+a).json()["last_sequence"], 2)
+
+    def test_replication_reputation_and_restart(self):
+        a,_ = self.register("institution",prior={"measurement":7000})
+        b,_ = self.register("newcomer")
+        l1,_ = self.register("lab1",["evidence"])
+        l2,_ = self.register("lab2",["evidence"])
+        c,_ = self.register("curator",["curator"])
+        z,_ = self.register("resolver",["resolver"])
+        cid,_ = self.propose(a, "synthetic measurement >= threshold")
+        for who in (a,b):
+            self.send(who,"forecast",{"claim_id":cid,"p_bps":9000,"evidence_ids":[]})
+        self.assertEqual(self.client.get("/v1/claims/"+cid).json()["consensus"]["status"],"PROVISIONAL")
+        for lab in (l1,l2):
+            eid,_ = self.send(lab,"evidence",{"claim_id":cid,"kind":"empirical","outcome":"support",
+                       "artifact_sha256":digest({"synthetic":lab}),"roots":["synthetic-"+lab]})
+            self.send(c,"review",{"evidence_id":eid,"accept":True})
+        self.send(z,"resolution",{"claim_id":cid,"outcome":True,"evidence_id":eid})
+        # New store and API process state, same authoritative database.
+        with TestClient(create_app(PostgresStore(self.app_dsn),TOKEN)) as restarted:
+            data=restarted.get("/v1/claims/"+cid).json()
+            self.assertEqual(data["consensus"]["status"],"REPLICATED_SUPPORT")
+            self.assertTrue(data["resolution"]["outcome"])
+            rep=restarted.get("/v1/agents/"+b+"/reputation",params={"domain":"measurement"}).json()
+            self.assertAlmostEqual(rep["reputation"],.598)
+            self.assertEqual(rep["adjudicated_forecasts"],1)
+            self.assertEqual(restarted.get("/v1/agents/"+b+"/reputation",params={"domain":"different"}).json()["reputation"],.5)
+
+    def test_pagination_malformed_json_and_permissions(self):
+        a,_ = self.register("page")
+        self.propose(a)
+        self.assertEqual(self.client.post("/v1/events",content='{"seq":1,"seq":2}',headers={"Content-Type":"application/json"}).status_code,400)
+        self.assertEqual(self.client.post("/v1/events",content='{"p":1.2}',headers={"Content-Type":"application/json"}).status_code,400)
+        self.assertEqual(self.client.post("/v1/events",content="x"*65537,headers={"Content-Type":"application/json"}).status_code,413)
+        self.assertEqual(self.client.post("/v1/events",content="{}",headers={"Content-Type":"text/plain"}).status_code,415)
+        seen=[]
+        after=0
+        while True:
+            page=self.client.get("/v1/events",params={"after":after,"limit":2}).json()
+            seen.extend(item["position"] for item in page["events"])
+            self.assertTrue(all("event" in item and "envelope" not in item for item in page["events"]))
+            after=page["next_after"]
+            if not page["has_more"]: break
+        self.assertEqual(seen,sorted(set(seen)))
+        self.assertTrue(seen)
+        for statement in ("DELETE FROM scp.events", "UPDATE scp.agents SET control_group='bad'",
+                          "TRUNCATE scp.events"):
+            with psycopg.connect(self.app_dsn) as db:
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    db.execute(statement)
+                db.rollback()
+
+
+if __name__ == "__main__":
+    unittest.main()

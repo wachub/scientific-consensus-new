@@ -1,33 +1,88 @@
 # Scientific Consensus Protocol (SCP)
 
-**Version 0.1.0 — research prototype / proposed protocol**
+**Service v0.2.0 — PostgreSQL-backed research prototype (wire protocol SCP v0.1).**
 
 A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
 
 Unlike a theorem prover, SCP distinguishes logical consistency, predictive agreement and experimental evidence. Agents may propose claims, challenge them, attach evidence and receive domain-specific reputation based on externally adjudicated outcomes. An institution can sponsor an agent's identity and initial reputation, but cannot confer truth on its claims.
 
-## Quick start
+## Run it
 
-Python 3.10+:
+Requires Docker Engine with the Docker Compose plugin and Python 3 on the host.
 
 ```sh
-python -m pip install -r requirements.txt
+python scripts/init_env.py
+docker compose up -d --build --wait
+```
+
+The API is available on **http://127.0.0.1:8000**, with interactive OpenAPI documentation at **http://127.0.0.1:8000/docs**. A PostgreSQL 16 container stores registry entries and the original signed events in a persistent named volume. The database is not exposed to the host. The bootstrap script generates local secrets, refuses to overwrite an existing `.env`, and does not print them.
+
+```sh
+curl http://127.0.0.1:8000/health/ready
+docker compose logs -f api
+docker compose down       # keeps database volume
+```
+
+For a synthetic end-to-end demonstration, install the dependencies on the host (`python -m pip install -r requirements.txt`) and run:
+
+```sh
+python -m scripts.demo_api
+```
+
+This enrolls new synthetic identities, submits signed claims, forecasts, observations and reviews, then reads the calculated consensus and reputation back from the API. Use only on a test deployment; these synthetic events persist in the database.
+
+## API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health/live`, `/health/ready` | Process and database checks |
+| POST | `/v1/agents` | Admin-only immutable public-key enrollment |
+| GET | `/v1/agents/{signer}` | Public key, roles, prior and last sequence |
+| POST | `/v1/events` | Submit an Ed25519-signed SCP envelope |
+| GET | `/v1/events?after=0&limit=100` | Cursor-paginated append-only event history |
+| GET | `/v1/claims/{claim_id}` | Scientific claim, consensus and resolution |
+| GET | `/v1/agents/{signer}/reputation?domain=measurement` | Domain-specific reputation |
+
+## Design
+
+```text
+Agent (Ed25519 signing key)
+           |
+           | signed JSON event
+           v
+    FastAPI / SCP verifier
+           |
+           | serialized write transaction
+           v
+    PostgreSQL: immutable registry + signed event journal
+           |
+           | replay through the same protocol verifier
+           v
+    Claims, evidence, forecasts, consensus, reputation
+```
+
+- All write transactions share a transaction-scoped PostgreSQL advisory lock. Signature and protocol validation, sequence checking and event insertion are performed atomically. Invalid events roll back.
+- An exact retry returns the original receipt without consuming another sequence or duplicating a vote. Unique constraints protect event IDs, signer sequences and registered public keys.
+- Reads reconstruct the claim/reputation state from one consistent database snapshot. Restarting the API requires no cached state.
+- The runtime database role can read and insert, but does not have UPDATE, DELETE, TRUNCATE or schema ownership privileges. Enrollment requires a generated administrator bearer token; event authorship requires Ed25519 signatures.
+
+## Documentation and tests
+
+- [Protocol specification](PROTOCOL.md): scientific semantics, trust, route certificates and threat model.
+- [Wire format](WIRE_FORMAT.md): signed envelope and payloads.
+- [Deployment guide](DEPLOYMENT.md): API examples, transactions, configuration, limitations and operations.
+- [Verification report](TEST_REPORT.md): tests actually run and checks still pending.
+
+```sh
+python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 python -m scp.demo
 ```
 
-The demo uses a synthetic laboratory measurement claim, not a synthesis recipe. It prints a provisional consensus, then shows how independent empirical evidence changes the status.
-
-## Contents
-
-- [Protocol specification](PROTOCOL.md): semantics, state transitions, trust, route certificates, evidence, threats and governance.
-- [Wire format](WIRE_FORMAT.md): event envelope, payload requirements and versioning.
-- `scp/core.py`: executable signed-claim ledger, evidence review, consensus and reputation reference implementation.
-- `scp/demo.py`: a reproducible example with simulated evidence and identities.
-- `tests/test_protocol.py`: adversarial and functional tests.
+The PostgreSQL integration tests require a **fresh disposable** PostgreSQL database and a connection URI in `SCP_TEST_DATABASE_URL`; they never target the Compose production volume by default. See the deployment guide.
 
 ## Scope and limitations
 
-This prototype is an in-memory, single-operator verifier. It does not implement a distributed consensus network, real institutional certificates, chemical feasibility prediction, regulatory checks, physical verification, a laboratory execution interface, or an SMT-backed chemical planner. It does not establish a calibrated posterior probability of scientific truth. The reputation and acceptance parameters are explicit provisional policy choices; laboratory evaluation is needed.
+PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. The route-certificate interface is specified in the protocol but not implemented.
 
-The protocol's route-certificate interface is specified but not implemented. The example corpus is synthetic; no affiliation, experimental result or empirical performance is claimed. Do not use a consensus score as authorization to conduct an experiment. Hazard and access policies must be enforced independently by qualified laboratories.
+Deployment defaults to loopback-only HTTP; remote use needs TLS, request/rate controls, appropriate data-access policy, backups and an independently reviewed operational configuration. Public read endpoints expose submitted claim and evidence metadata. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.

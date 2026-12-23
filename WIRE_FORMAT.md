@@ -15,3 +15,7 @@ Payloads (all required fields; no extra keys):
 | resolution | `claim_id`, `outcome`, `evidence_id` | Boolean outcome; existing reviewed empirical evidence for same claim reflecting outcome; resolver and evidence producer independent from each other and all forecasting groups; one resolution per claim. |
 
 Claim and evidence IDs include no personal data unless explicitly included in supplied canonical payload. Production systems should avoid personal identifiers in public payloads and use privacy-preserving access controls. Hashes do not anonymize low-entropy private data.
+
+## HTTP service v0.2 restrictions
+
+The PostgreSQL service keeps the `scp-0.1` signed format unchanged and rejects duplicate JSON keys, floating point literals, non-finite numbers, unpaired Unicode surrogates, values outside signed 64-bit integer bounds, requests/canonical envelopes over 64 KiB, and nested values deeper than 32. The registry accepts ASCII signer/control-group IDs of 1–128 characters (alphanumeric first, followed by alphanumeric, underscore, dash, period, or colon). The service's admin-only enrollment request is `{signer,public_key,control_group,roles,prior_bps}` with a lowercase 64-hex-character Ed25519 public key. Enrollment is idempotent for the same normalized data, and no existing identity can be replaced. The HTTP transport recognizes an exact identical accepted envelope as an idempotent retry. See [deployment guide](DEPLOYMENT.md) for endpoints and error codes.
