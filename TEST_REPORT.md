@@ -32,3 +32,13 @@ The CI workflow and test data are synthetic; these checks do not constitute a pr
 - CI is configured to test the real PostgreSQL backend and run signed synthetic workflows for legacy, chemistry, biology and experimental physics, then recreate the Docker containers and read all four claims back.
 
 Results of the new CI run will be recorded separately from the earlier v0.2 verification.
+
+### Service v0.3.0 GitHub Actions verification — passed
+
+[Run 51289578277](https://github.com/wachub/scientific-consensus-new/actions/runs/51289578277) completed successfully for implementation commit `8daaaee1c451fa5b15fddd3b7238f2786354ddd7`.
+
+- **36/36 tests passed, none skipped**, including six real PostgreSQL tests.
+- Docker build, health checks, and signed legacy plus chemistry, biology and experimental-physics workflows passed.
+- After container recreation with the existing volume, all four synthetic claims were retrieved with their expected profile identity and replicated-support status.
+- A custom categorical profile passed the extension tests without changes to the ledger. Missing historical profiles fail closed.
+- These are implementation and persistence checks, not validation of any real scientific claim or physical procedure.
