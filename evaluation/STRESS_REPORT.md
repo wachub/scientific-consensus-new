@@ -275,5 +275,4 @@ Both full stress runs completed locally. All 15 raw/summary/config data files
 were byte-for-byte identical in the second run. The four SVG figures were
 rendered and visually inspected. Local suite: 67 tests discovered, 60 passed,
 seven PostgreSQL tests skipped because a disposable database was unavailable
-locally. The reduced stress run passed with figure generation. GitHub CI will
-separately exercise the PostgreSQL and Docker paths.
+locally. The reduced stress run passed with figure generation. [GitHub Actions run 51348432405](https://github.com/wachub/scientific-consensus-new/actions/runs/51348432405) passed for implementation commit `f380c68704bf8006991d76150a23ed3f02f20432`: 67/67 tests, real PostgreSQL integrations, both benchmark smoke runs, Docker and persistence checks. The full synthetic stress runs were executed locally.

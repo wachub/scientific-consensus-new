@@ -107,3 +107,11 @@ See [evaluation/STRESS_REPORT.md](evaluation/STRESS_REPORT.md).
   cases and four SVG figures).
 - No protocol or database semantics changed; the optional calibration transform
   is an evaluation baseline, not part of production consensus.
+
+### Supplementary GitHub Actions verification — passed
+
+[Run 51348432405](https://github.com/wachub/scientific-consensus-new/actions/runs/51348432405) completed successfully for supplementary commit `f380c68704bf8006991d76150a23ed3f02f20432`.
+
+- **67/67 tests passed, none skipped**, including seven actual PostgreSQL integration tests, six original benchmark tests and five supplementary stress tests.
+- Original and supplementary benchmark smoke runs and SVG generation passed.
+- Docker build/health, signed cross-disciplinary workflows, evidence-linked plan checking and persistence after container recreation passed.
