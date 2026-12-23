@@ -19,3 +19,15 @@ Claim and evidence IDs include no personal data unless explicitly included in su
 ## HTTP service v0.2 restrictions
 
 The PostgreSQL service keeps the `scp-0.1` signed format unchanged and rejects duplicate JSON keys, floating point literals, non-finite numbers, unpaired Unicode surrogates, values outside signed 64-bit integer bounds, requests/canonical envelopes over 64 KiB, and nested values deeper than 32. The registry accepts ASCII signer/control-group IDs of 1–128 characters (alphanumeric first, followed by alphanumeric, underscore, dash, period, or colon). The service's admin-only enrollment request is `{signer,public_key,control_group,roles,prior_bps}` with a lowercase 64-hex-character Ed25519 public key. Enrollment is idempotent for the same normalized data, and no existing identity can be replaced. The HTTP transport recognizes an exact identical accepted envelope as an idempotent retry. See [deployment guide](DEPLOYMENT.md) for endpoints and error codes.
+
+
+## Profiled wire version scp-0.2
+
+The service accepts both `scp-0.1` and `scp-0.2`. Envelope fields, canonical bytes, signature scheme, event IDs, global per-signer ordering and existing role permissions are unchanged. `make_event(..., version=PROFILE_VERSION)` opts into v0.2; the default remains v0.1 for legacy clients.
+
+- Claim payload remains `{domain,predicate,context}`. A v0.2 claim MUST identify a supported immutable profile in `context.profile` and satisfy that profile's validation rules. Its ID is SHA-256 of canonical JSON `{"version":"scp-0.2","claim":<payload>}`, not the legacy hash of the payload alone.
+- Every subsequent event for that claim (including evidence reviews) MUST use the same wire version. Version mismatch is rejected even if the signature is valid.
+- v0.2 evidence has the original fields plus mandatory `observation` (object or null, with exact schema and admissibility defined by the profile). Its `outcome` is `support`, `oppose`, or `inconclusive`. The adapter validates the declared outcome against its representation. Built-in measurement profiles require a typed observation for empirical evidence.
+- Forecast, review and resolution payloads remain unchanged. Inconclusive evidence does not, by itself, support or oppose a claim and is never admissible as a binary resolution basis. Correlated empirical records, including inconclusive ones, still form lineage/control-group components.
+- Profile-specific earned credit is separate from legacy domain scores and from other profile IDs. Domain-level bounded institutional priors are reused. Claim responses expose `wire_version` and `profile_id`; the reputation endpoint accepts an optional profile selector.
+- Profile registry details and typed context/observation examples are defined in [SCIENTIFIC_PROFILES.md](SCIENTIFIC_PROFILES.md). Unknown profile IDs fail closed. Historical v0.1 records are never reinterpreted as profiled records, even if their arbitrary context happens to contain a profile field.

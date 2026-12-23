@@ -1,6 +1,6 @@
 # Scientific Consensus Protocol (SCP)
 
-**Service v0.2.0 — PostgreSQL-backed research prototype (wire protocol SCP v0.1).**
+**Service v0.3.0 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
 
 A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
 
@@ -31,17 +31,37 @@ python -m scripts.demo_api
 
 This enrolls new synthetic identities, submits signed claims, forecasts, observations and reviews, then reads the calculated consensus and reputation back from the API. Use only on a test deployment; these synthetic events persist in the database.
 
+## Cross-disciplinary extension
+
+The common ledger, signatures, provenance, consensus and PostgreSQL store are discipline-independent. Versioned profiles add formal contexts and typed observations without changing the ledger or database schema.
+
+- **Chemistry**: material, batch and identity references.
+- **Biology**: specimen, sample type and assay references.
+- **Experimental physics**: physical system, apparatus and calibration references.
+- **Generic measurement**: a common scalar threshold abstraction.
+
+New domains can implement the trusted `ScientificProfile` interface without modifying the consensus engine, including non-measurement representations. [Scientific profiles and extension guide](SCIENTIFIC_PROFILES.md) describes the boundary and compatibility rules.
+
+Try the typed, synthetic examples on a disposable deployment:
+
+```sh
+python -m scripts.demo_api --profile chemistry.measurement@1
+python -m scripts.demo_api --profile biology.measurement@1
+python -m scripts.demo_api --profile experimental-physics.measurement@1
+```
+
 ## API
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health/live`, `/health/ready` | Process and database checks |
+| GET | `/v1/profiles` | Available versioned scientific profiles |
 | POST | `/v1/agents` | Admin-only immutable public-key enrollment |
 | GET | `/v1/agents/{signer}` | Public key, roles, prior and last sequence |
 | POST | `/v1/events` | Submit an Ed25519-signed SCP envelope |
 | GET | `/v1/events?after=0&limit=100` | Cursor-paginated append-only event history |
 | GET | `/v1/claims/{claim_id}` | Scientific claim, consensus and resolution |
-| GET | `/v1/agents/{signer}/reputation?domain=measurement` | Domain-specific reputation |
+| GET | `/v1/agents/{signer}/reputation?domain=measurement` | Domain-specific reputation (optional profile query) |
 
 ## Design
 
@@ -68,6 +88,7 @@ Agent (Ed25519 signing key)
 
 ## Documentation and tests
 
+- [Scientific profiles](SCIENTIFIC_PROFILES.md): shared representation, versioning and extension API.
 - [Protocol specification](PROTOCOL.md): scientific semantics, trust, route certificates and threat model.
 - [Wire format](WIRE_FORMAT.md): signed envelope and payloads.
 - [Deployment guide](DEPLOYMENT.md): API examples, transactions, configuration, limitations and operations.

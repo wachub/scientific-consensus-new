@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .core import Agent, Ledger, ProtocolError, canonical, event_id, require
+from .profiles import default_profiles
 
 LOCK_KEY = 7362710924031
 MAX_ENVELOPE_BYTES = 65536
@@ -57,13 +58,14 @@ def enrollment(payload):
 
 
 class PostgresStore:
-    def __init__(self, dsn="", *, max_events=10000, max_agents=1000, **connection):
+    def __init__(self, dsn="", *, max_events=10000, max_agents=1000, profiles=None, **connection):
         if not 1 <= max_events <= 1_000_000 or not 1 <= max_agents <= 100_000:
             raise ValueError("invalid ledger capacity")
         self.dsn = dsn
         self.connection = connection
         self.max_events = max_events
         self.max_agents = max_agents
+        self.profiles = profiles if profiles is not None else default_profiles()
 
     @contextmanager
     def _tx(self, *, write=False):
@@ -115,7 +117,7 @@ class PostgresStore:
                 registry[a["signer"]] = Agent(
                     Ed25519PublicKey.from_public_bytes(bytes.fromhex(a["public_key"])),
                     a["control_group"], frozenset(a["roles"]), a["prior_bps"])
-            ledger = Ledger(registry)
+            ledger = Ledger(registry, self.profiles)
             for row in c.execute("SELECT event_id,result_id,signer,seq,kind,envelope FROM scp.events ORDER BY position"):
                 event = json.loads(row["envelope"])
                 if (canonical(event).decode() != row["envelope"] or
@@ -170,17 +172,19 @@ class PostgresStore:
             if cid not in ledger.claims:
                 raise Missing("unknown claim")
             return {"claim_id": cid, **ledger.claims[cid],
+                    "wire_version": ledger.claim_versions[cid], "profile_id": ledger.claim_profiles[cid],
                     "consensus": ledger.consensus(cid),
                     "resolution": ledger.resolutions.get(cid)}
 
-    def reputation(self, signer, domain):
+    def reputation(self, signer, domain, profile_id=None):
         with self._tx() as c:
             ledger = self._replay(c)
             if signer not in ledger.registry:
                 raise Missing("unknown agent")
             return {"signer": signer, "domain": domain,
-                    "reputation": ledger.reputation(signer, domain),
-                    "adjudicated_forecasts": len(ledger.scores[signer, domain])}
+                    "profile_id": profile_id,
+                    "reputation": ledger.reputation(signer, domain, profile_id),
+                    "adjudicated_forecasts": len(ledger._score_history(signer, domain, profile_id))}
 
     def events(self, after, limit):
         with self._tx() as c:

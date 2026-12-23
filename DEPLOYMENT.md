@@ -8,7 +8,7 @@
 - `scp.events` holds canonical signed envelopes as UTF-8 text, their SHA-256 IDs and result IDs, the signer/sequence/kind, database-assigned journal position and receipt time.
 - A foreign key binds envelopes to enrolled signers; unique constraints bind both the event ID and `(signer, seq)`. Journal positions are monotonic but can have gaps. They are not per-agent sequence numbers.
 - Event writes and enrollment take the same transaction-scoped advisory lock under READ COMMITTED. A new write replays a consistent accepted history while no other service writer can mutate it, validates the incoming event using `scp.core.Ledger`, and commits the single insertion. Database failure rolls back. The lock is released automatically at transaction completion. Concurrent exact retries return the original receipt; competing events at the same signer sequence cannot both commit.
-- Claim and reputation reads use REPEATABLE READ READ ONLY transactions. All accepted signatures and recorded event/result IDs are revalidated during a replay. If a stored record does not match expected metadata or fails semantic verification, scientific state reads and new submissions fail closed.
+- Claim and reputation reads use REPEATABLE READ READ ONLY transactions. Legacy and profiled envelopes coexist; the versioned profile registry is injected into the same verifier without changing the schema. All accepted signatures and recorded event/result IDs are revalidated during a replay. If a stored record does not match expected metadata or fails semantic verification, scientific state reads and new submissions fail closed.
 - The service does not maintain derived mutable rows or an in-process cache. It reconstructs forecasts, evidence, review and resolution state from original events. This favors simplicity and auditability; a full replay is slow for a large journal and all write validation is serialized.
 - The runtime role `scp_api` is deliberately not the database owner or a superuser; it has SELECT/INSERT only on the journal and registry. This is application-level append-only behavior, not tamper-proof storage against a privileged database administrator, compromised application credentials or untrusted direct DB writers. There is no hash chain, cryptographic checkpoint or external replication.
 
@@ -55,7 +55,7 @@ event = make_event(key, enrollment["signer"], 1, "claim", {
 # Agent POSTs event as application/json to /v1/events; no private key or admin token.
 ```
 
-The scripts/demo_api.py example contains the complete HTTP workflow, with a unique synthetic run ID. Agents should retain their keys and signed envelope until a receipt is received. An exact repeat of a previously accepted envelope is safe. Query `GET /v1/agents/{signer}` for the latest sequence, and resolve conflicts rather than signing arbitrary competing envelopes.
+The scripts/demo_api.py example contains the complete HTTP workflow, with a unique synthetic run ID. Pass `--profile chemistry.measurement@1`, `biology.measurement@1`, or `experimental-physics.measurement@1` for profiled v0.2 claims. Discover the available profiles at `GET /v1/profiles`; see [scientific profiles](SCIENTIFIC_PROFILES.md) for custom trusted adapters and profile-scoped reputation. Agents should retain their keys and signed envelope until a receipt is received. An exact repeat of a previously accepted envelope is safe. Query `GET /v1/agents/{signer}` for the latest sequence, and resolve conflicts rather than signing arbitrary competing envelopes.
 
 The response to a newly accepted event is HTTP 201:
 
@@ -72,14 +72,14 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 ```
 
-Five integration tests run only if `SCP_TEST_DATABASE_URL` explicitly points to a fresh disposable database for which the caller can create roles and schemas. The tests refuse to use a database that already contains the `scp` schema; they create and clean up their own schema and runtime role. Example for a locally provisioned throwaway DB (substitute the actual credentials):
+Six integration tests run only if `SCP_TEST_DATABASE_URL` explicitly points to a fresh disposable database for which the caller can create roles and schemas. The tests refuse to use a database that already contains the `scp` schema; they create and clean up their own schema and runtime role. Example for a locally provisioned throwaway DB (substitute the actual credentials):
 
 ```sh
 SCP_TEST_DATABASE_URL='postgresql://postgres:TEST_PASSWORD@127.0.0.1:5432/scp_test' \
   python -m unittest discover -s tests -v
 ```
 
-Coverage includes registry authorization and immutability, key uniqueness, concurrent competing submissions and exact retries, tampering and rejected-event rollback, consensus and domain reputation, API-state reconstruction, strict parsing, pagination and actual DB role privilege checks. The HTTP transport tests use a stub and do not replace PostgreSQL tests.
+Coverage includes mixed-version and mixed-discipline journals, profile-specific replay and reputation, registry authorization and immutability, key uniqueness, concurrent competing submissions and exact retries, tampering and rejected-event rollback, consensus and domain reputation, API-state reconstruction, strict parsing, pagination and actual DB role privilege checks. The HTTP transport tests use a stub and do not replace PostgreSQL tests.
 
 The Compose demo uses fictional observations and identities and must not be run against a real scientific database. Its observations are labeled synthetic in the claim context. Test persistence by running it on a disposable stack, then stopping/recreating containers without removing the named volume and querying the same claim ID.
 

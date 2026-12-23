@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 from scp.api import create_app
 from scp.core import ProtocolError
+from scp.profiles import default_profiles
 from scp.store import Conflict, Capacity, Missing, StorageIntegrityError
 
 TOKEN = "test-only-" + "a"*40
@@ -13,6 +14,7 @@ class ContractStub:
     def __init__(self):
         self.payloads = []
         self.error = None
+        self.profiles = default_profiles()
 
     def ready(self):
         if self.error:
@@ -80,6 +82,13 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(self.client.get("/v1/claims/unknown").status_code,404)
         self.assertEqual(self.client.get("/health/live").status_code,200)
         self.assertEqual(self.client.get("/health/ready").status_code,503)
+
+    def test_profile_discovery(self):
+        response=self.client.get("/v1/profiles")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()["wire_version"],"scp-0.2")
+        self.assertEqual({p["domain"] for p in response.json()["profiles"]},
+                         {"measurement","chemistry","biology","experimental_physics"})
 
     def test_health_pagination_docs(self):
         self.assertEqual(self.client.get("/health/ready").json(),{"status":"ready","schema_version":1})

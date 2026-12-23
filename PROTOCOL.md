@@ -2,6 +2,8 @@
 
 Status: draft 0.1.0. Normative requirements use MUST / SHOULD / MAY. The reference implementation exercises the claim/evidence/reputation layer; the proposed synthesis layer and distributed deployment are not implemented.
 
+> The original v0.1 semantics below remain supported. Service v0.3 introduces opt-in [versioned scientific profiles](SCIENTIFIC_PROFILES.md) through wire v0.2, including typed observations and explicit inconclusive evidence.
+
 ## 1. Goal and non-goal
 
 Provide a shared protocol through which heterogeneous agents and laboratories can exchange scientific claims, check dependencies, assess evidence and revise their trust over time. An authenticated claim is not a true claim; a logically valid route is not a chemically feasible route; agreement is not replication. No score overrides laboratory safety, ethical review, or access policies. The protocol does not automatically authorize experiments, procurement, or release of sensitive technical details.

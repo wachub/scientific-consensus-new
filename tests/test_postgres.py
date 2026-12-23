@@ -13,7 +13,9 @@ from fastapi.testclient import TestClient
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from scp.api import create_app
-from scp.core import digest, make_event
+from scp.core import digest, make_event, VERSION, PROFILE_VERSION
+from scp.profiles import ProfileRegistry
+from scp.profiles.examples import synthetic_claim, synthetic_observation
 from scp.store import PostgresStore
 
 ADMIN_DSN = os.getenv("SCP_TEST_DATABASE_URL")
@@ -71,9 +73,9 @@ class DatabaseTests(unittest.TestCase):
         self.seq[signer] = 0
         return signer, payload
 
-    def send(self, signer, kind, payload):
+    def send(self, signer, kind, payload, *, version=VERSION):
         n = self.seq[signer] + 1
-        event = make_event(self.keys[signer], signer, n, kind, payload)
+        event = make_event(self.keys[signer], signer, n, kind, payload, version=version)
         response = self.client.post("/v1/events", json=event)
         self.assertEqual(response.status_code, 201, response.text)
         self.seq[signer] = n
@@ -149,6 +151,41 @@ class DatabaseTests(unittest.TestCase):
             self.assertAlmostEqual(rep["reputation"],.598)
             self.assertEqual(rep["adjudicated_forecasts"],1)
             self.assertEqual(restarted.get("/v1/agents/"+b+"/reputation",params={"domain":"different"}).json()["reputation"],.5)
+
+    def test_mixed_wire_profiles_and_restart(self):
+        a,_=self.register("profileauthor")
+        b,_=self.register("profileforecaster")
+        lab1,_=self.register("profilelab1",["evidence"])
+        lab2,_=self.register("profilelab2",["evidence"])
+        curator,_=self.register("profilecurator",["curator"])
+        resolver,_=self.register("profileresolver",["resolver"])
+        legacy,_=self.propose(a,"legacy")
+        for pid in ("chemistry.measurement@1","biology.measurement@1","experimental-physics.measurement@1"):
+            p=synthetic_claim(pid,self.suffix)
+            cid,_=self.send(a,"claim",p,version=PROFILE_VERSION)
+            wrong=make_event(self.keys[b],b,self.seq[b]+1,"forecast",
+                             {"claim_id":cid,"p_bps":9000,"evidence_ids":[]},version=VERSION)
+            self.assertEqual(self.client.post("/v1/events",json=wrong).status_code,422)
+            for who in (a,b):
+                self.send(who,"forecast",{"claim_id":cid,"p_bps":9000,"evidence_ids":[]},version=PROFILE_VERSION)
+            for lab in (lab1,lab2):
+                obs=synthetic_observation(p["context"])
+                eid,_=self.send(lab,"evidence",{"claim_id":cid,"kind":"empirical","outcome":"support",
+                                "artifact_sha256":digest({"lab":lab,"claim":cid}),"roots":[lab],
+                                "observation":obs},version=PROFILE_VERSION)
+                self.send(curator,"review",{"evidence_id":eid,"accept":True},version=PROFILE_VERSION)
+            self.send(resolver,"resolution",{"claim_id":cid,"outcome":True,"evidence_id":eid},version=PROFILE_VERSION)
+            with TestClient(create_app(PostgresStore(self.app_dsn),TOKEN)) as restarted:
+                claim=restarted.get("/v1/claims/"+cid).json()
+                self.assertEqual(claim["wire_version"],PROFILE_VERSION)
+                self.assertEqual(claim["profile_id"],pid)
+                self.assertEqual(claim["consensus"]["status"],"REPLICATED_SUPPORT")
+                rep=restarted.get("/v1/agents/"+b+"/reputation",params={"domain":p["domain"],"profile":pid}).json()
+                self.assertAlmostEqual(rep["reputation"],.598)
+                self.assertEqual(restarted.get("/v1/agents/"+b+"/reputation",params={"domain":p["domain"]}).json()["reputation"],.5)
+        self.assertEqual(self.client.get("/v1/claims/"+legacy).json()["wire_version"],VERSION)
+        with TestClient(create_app(PostgresStore(self.app_dsn,profiles=ProfileRegistry(())),TOKEN)) as incompatible:
+            self.assertEqual(incompatible.get("/v1/claims/"+legacy).status_code,503)
 
     def test_pagination_malformed_json_and_permissions(self):
         a,_ = self.register("page")

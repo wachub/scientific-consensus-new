@@ -22,3 +22,13 @@ Passing the HTTP tests verifies transport/authentication/error contracts using a
 - Actual runtime-role privilege-denial assertions passed against PostgreSQL.
 
 The CI workflow and test data are synthetic; these checks do not constitute a production security audit or a laboratory validation.
+
+
+## Service v0.3.0 local verification
+
+- 30 tests passed locally (16 original protocol, 6 HTTP transport, 8 new profile tests); 6 PostgreSQL tests skipped locally because `SCP_TEST_DATABASE_URL` was not set.
+- New tests cover four built-in profiles, unknown profile and domain mismatch, strict observation context and interval boundaries, inconclusive evidence, downgrade prevention, legacy/typed reputation isolation, deterministic replay and a custom categorical profile implemented without editing the consensus engine.
+- One new real PostgreSQL test verifies mixed wire versions and three scientific profiles in the same journal, persistence via fresh verifier instances, profile-specific reputation, and fail-closed replay when a historical profile is unavailable.
+- CI is configured to test the real PostgreSQL backend and run signed synthetic workflows for legacy, chemistry, biology and experimental physics, then recreate the Docker containers and read all four claims back.
+
+Results of the new CI run will be recorded separately from the earlier v0.2 verification.

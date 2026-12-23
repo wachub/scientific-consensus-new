@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from .core import ProtocolError
+from .core import ProtocolError, PROFILE_VERSION
 from .store import (Capacity, Conflict, MAX_ENVELOPE_BYTES, MAX_SEQUENCE,
                     Missing, PostgresStore, StorageIntegrityError)
 
@@ -82,7 +82,7 @@ def create_app(store=None, admin_token=None):
     token = admin_token if admin_token is not None else os.environ["SCP_ADMIN_TOKEN"]
     if len(token.encode("utf-8")) < 32:
         raise RuntimeError("SCP_ADMIN_TOKEN must be at least 32 bytes")
-    app = FastAPI(title="Scientific Consensus Protocol", version="0.2.0")
+    app = FastAPI(title="Scientific Consensus Protocol", version="0.3.0")
 
     def admin(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
         if credentials is None or not secrets.compare_digest(
@@ -128,6 +128,10 @@ def create_app(store=None, admin_token=None):
         response.status_code = 201 if created else 200
         return {"signer": payload["signer"], "created": created}
 
+    @app.get("/v1/profiles")
+    def profiles():
+        return {"wire_version": PROFILE_VERSION, "profiles": store.profiles.describe()}
+
     @app.get("/v1/agents/{signer}")
     def agent(signer: str):
         return store.agent(signer)
@@ -154,7 +158,8 @@ def create_app(store=None, admin_token=None):
         return store.claim(claim_id)
 
     @app.get("/v1/agents/{signer}/reputation")
-    def reputation(signer: str, domain: str = Query(..., min_length=1, max_length=128)):
-        return store.reputation(signer, domain)
+    def reputation(signer: str, domain: str = Query(..., min_length=1, max_length=128),
+                   profile: str | None = Query(None, min_length=1, max_length=128)):
+        return store.reputation(signer, domain, profile)
 
     return app

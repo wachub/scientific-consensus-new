@@ -2,3 +2,5 @@
 !requirements.txt
 !scp/
 !scp/*.py
+!scp/profiles/
+!scp/profiles/*.py

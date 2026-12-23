@@ -33,17 +33,28 @@ jobs:
       - run: python scripts/init_env.py
       - run: docker compose config --quiet
       - run: docker compose up -d --build --wait
-      - run: python -m scripts.demo_api > /tmp/scp-demo.json
+      - name: Run signed synthetic workflows across disciplines
+        run: |
+          python -m scripts.demo_api > /tmp/scp-demo-legacy.json
+          python -m scripts.demo_api --profile chemistry.measurement@1 > /tmp/scp-demo-chemistry.json
+          python -m scripts.demo_api --profile biology.measurement@1 > /tmp/scp-demo-biology.json
+          python -m scripts.demo_api --profile experimental-physics.measurement@1 > /tmp/scp-demo-physics.json
       - name: Verify persistence after container recreation
         run: |
           docker compose down
           docker compose up -d --wait
           python - <<'PY'
           import json
+          from pathlib import Path
           from urllib.request import urlopen
-          cid=json.load(open('/tmp/scp-demo.json'))['claim_id']
-          with urlopen('http://127.0.0.1:8000/v1/claims/'+cid, timeout=15) as r:
-              assert json.load(r)['consensus']['status']=='REPLICATED_SUPPORT'
+          files=list(Path('/tmp').glob('scp-demo-*.json'))
+          assert len(files)==4
+          for file in files:
+              saved=json.loads(file.read_text())
+              with urlopen('http://127.0.0.1:8000/v1/claims/'+saved['claim_id'], timeout=15) as r:
+                  claim=json.load(r)
+                  assert claim['consensus']['status']=='REPLICATED_SUPPORT'
+                  assert claim['profile_id']==saved['profile_id']
           PY
       - name: Collect logs on failure
         if: failure()
