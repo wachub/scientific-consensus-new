@@ -41,7 +41,7 @@ def main():
             print("Nginx request limit returned HTTP 429.")
             return
         assert client.get(base+"/health/ready").status_code==404
-        for path in ("/v1/profiles","/v1/events","/v1/units","/openapi.json"):
+        for path in ("/v1/routes","/v1/profiles","/v1/events","/v1/units","/openapi.json"):
             r=client.get(base+path)
             assert r.status_code==401
             assert r.headers["WWW-Authenticate"]=="Bearer"

@@ -1,6 +1,6 @@
 # SCP-0001: Scientific Consensus Protocol
 
-Status: draft 0.1.0. Normative requirements use MUST / SHOULD / MAY. The reference implementation exercises the claim/evidence/reputation layer; the proposed synthesis layer and distributed deployment are not implemented.
+Status: draft 0.1.0. Normative requirements use MUST / SHOULD / MAY. The reference service supports [route exchange and signed voting](ROUTES.md). Section 6 describes a separate, unimplemented planning certificate.
 
 > The original v0.1 semantics below remain supported. Service v0.3 introduced opt-in [versioned scientific profiles](SCIENTIFIC_PROFILES.md) through wire v0.2, including typed observations and explicit inconclusive evidence. Service v0.4 adds [shared scientific foundations](FOUNDATIONS.md) with a bounded resource/fact certificate checker and exact unit registry.
 

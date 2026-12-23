@@ -146,7 +146,7 @@ class AccessControlTests(unittest.TestCase):
     def test_all_scientific_routes_and_schema_require_credentials(self):
         for method, path in [
             ("GET","/v1/profiles"), ("GET","/v1/profiles/generic.quality-gate@1"), ("GET","/v1/units"), ("GET","/v1/events"),
-            ("GET","/v1/claims/known"), ("GET","/v1/agents/known"),
+            ("GET","/v1/routes"), ("GET","/v1/claims/known"), ("GET","/v1/agents/known"),
             ("GET","/v1/agents/known/reputation?domain=measurement"),
             ("POST","/v1/events"), ("POST","/v1/plans/check"),
             ("POST","/v1/agents"), ("GET","/openapi.json"),

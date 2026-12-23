@@ -10,7 +10,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.exceptions import InvalidSignature
 
 from .wire import VERSION, PROFILE_VERSION, HEX64, ProtocolError, require, canonical, digest, event_id, make_event
-from .profiles import default_profiles
+from .profiles import default_profiles, SYNTHESIS
+from .profiles.synthesis import QUESTION
+
+# Ledger policy, not a hook for operator-installed profiles. All historical
+# profiles keep their full probability range and original eligibility rules.
+BINARY_BALLOTS = {SYNTHESIS.profile_id: QUESTION}
 
 def _fields(p, names):
     require(type(p) is dict and set(p) == set(names.split()), 'invalid payload fields')
@@ -48,6 +53,7 @@ class Ledger:
         self.events = {}
         self.claims = {}
         self.forecasts = defaultdict(dict)
+        self.closed_ballots = set()
         self.evidence = {}
         self.reviews = {}
         self.resolutions = {}
@@ -95,6 +101,8 @@ class Ledger:
                 profile = self.profiles.resolve(profile_id,p['domain'])
                 # Extensions receive a detached copy and cannot mutate signed state.
                 profile.validate_claim(json.loads(canonical(p['context'])))
+                if profile_id in BINARY_BALLOTS:
+                    require(p['predicate'] == BINARY_BALLOTS[profile_id], 'incorrect ballot question')
             # Domain-separate legacy and profiled claim IDs.
             cid=digest(p) if version==VERSION else digest({'version':version,'claim':p})
             require(cid not in self.claims,'claim already exists')
@@ -108,6 +116,11 @@ class Ledger:
             require(cid not in self.resolutions,'forecast submitted after resolution')
             require(signer not in self.forecasts.get(cid,{}),'duplicate forecast')
             require(type(p['p_bps']) is int and 0<=p['p_bps']<=10000,'invalid probability')
+            if self.claim_profiles[cid] in BINARY_BALLOTS:
+                require(p['p_bps'] in (0, 10000), 'vote must be yes or no')
+                require(actor.group != self.registry[self.claims[cid]['author']].group,
+                        'the proposing group cannot vote on its own proposal')
+                require(cid not in self.closed_ballots, 'voting closed when a result was reported')
             require(_strings(p['evidence_ids']), 'invalid evidence list')
             require(all(x in self.evidence and self.evidence[x]['claim_id']==cid for x in p['evidence_ids']), 'missing or unrelated evidence')
             self.forecasts[cid][signer]={**p,'event_id':eid}
@@ -125,6 +138,11 @@ class Ledger:
                 profile=self.profiles.resolve(self.claim_profiles[cid],self.claims[cid]['domain'])
                 profile.validate_evidence(json.loads(canonical(self.claims[cid]['context'])),
                                           p['kind'],p['outcome'],json.loads(canonical(p['observation'])))
+                if self.claim_profiles[cid] in BINARY_BALLOTS and p['kind'] == 'empirical':
+                    self._independent_observer(cid, actor.group)
+                    # The result becomes public on submission, even if later rejected.
+                    if p['outcome'] != 'inconclusive':
+                        self.closed_ballots.add(cid)
             self.evidence[eid]={**p,'producer':signer}
             result=eid
         elif kind=='review':
@@ -133,6 +151,8 @@ class Ledger:
             self._claim(e['claim_id'],version)
             require('curator' in actor.roles and actor.group != self.registry[e['producer']].group,'review not independent/authorized')
             require(p['evidence_id'] not in self.reviews and type(p['accept']) is bool,'duplicate or invalid review')
+            if self.claim_profiles[e['claim_id']] in BINARY_BALLOTS and e['kind'] == 'empirical':
+                self._independent_observer(e['claim_id'], actor.group)
             self.reviews[p['evidence_id']]={'accept':p['accept'],'reviewer':signer,'event_id':eid}
             result=eid
         else:
@@ -149,6 +169,8 @@ class Ledger:
             eg=self.registry[e['producer']].group
             cg=self.registry[self.reviews[p['evidence_id']]['reviewer']].group
             require(actor.group!=eg and actor.group not in fg and eg not in fg and cg not in fg,'outcome not independent of forecasters')
+            if self.claim_profiles[cid] in BINARY_BALLOTS:
+                self._independent_observer(cid, actor.group)
             domain=self.claims[cid]['domain']
             snapshot=self.consensus(cid)
             for a,f in forecasts.items():
@@ -165,6 +187,11 @@ class Ledger:
         require(type(cid) is str and cid in self.claims,'unknown claim')
         require(version is None or self.claim_versions[cid]==version,'event version must match claim version')
         return cid
+
+    def _independent_observer(self, cid, group):
+        require(group != self.registry[self.claims[cid]['author']].group and
+                all(group != self.registry[a].group for a in self.forecasts.get(cid, {})),
+                'empirical assessment must be independent of the proposer and voters')
 
     def _evidence(self,eid):
         require(type(eid) is str and eid in self.evidence,'unknown evidence')
@@ -206,6 +233,10 @@ class Ledger:
             p=sum(wi*pi for wi,(_,pi) in zip(ws,members))/sum(ws)
             total+=w; weighted+=w*p
         score=weighted/total if total else None
+        ballot = self.claim_profiles[cid] in BINARY_BALLOTS
+        if ballot and cid in self.resolutions:
+            # A result must never improve its own historical vote tally.
+            score = self.resolutions[cid]['pre_resolution_snapshot']['score']
         obs=[]
         for eid,e in sorted(self.evidence.items()):
             if e['claim_id']==cid and e['kind']=='empirical' and self.reviews.get(eid,{}).get('accept') is True:
@@ -218,6 +249,11 @@ class Ledger:
         elif score>=.75 and len(groups)>=2 and supporting>=2: status='REPLICATED_SUPPORT'
         else: status='PROVISIONAL'
         summary={'claim_id':cid,'score':score,'forecast_groups':len(groups),'supporting_empirical_groups':supporting,'opposing_empirical_groups':opposing,'status':status}
+        if ballot:
+            votes = self.forecasts.get(cid, {})
+            yes = sum(v['p_bps'] == 10000 for v in votes.values())
+            summary.update(yes_votes=yes, no_votes=len(votes)-yes,
+                           voting_open=cid not in self.closed_ballots)
         if self.claim_profiles[cid] is not None:
             summary['inconclusive_empirical_groups']=sum(all(p=='inconclusive' for p in g) for g in eg)
         return summary

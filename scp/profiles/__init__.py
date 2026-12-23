@@ -7,6 +7,7 @@ from .contracts import StructuredProfile, load_contract_directory
 from .measurement import MeasurementProfile
 from .measurement_units import ConvertibleMeasurementProfile
 from .chemistry import PROFILE as CHEMISTRY
+from .synthesis import PROFILE as SYNTHESIS
 from .biology import PROFILE as BIOLOGY
 from .experimental_physics import PROFILE as PHYSICS
 
@@ -34,4 +35,4 @@ def _builtin_contracts():
 def default_profiles(directory=None):
     builtins = _builtin_contracts()
     extra = () if directory is None else load_contract_directory(directory)
-    return ProfileRegistry((*V1_PROFILES,*V2_PROFILES,*builtins,*extra))
+    return ProfileRegistry((*V1_PROFILES,*V2_PROFILES,SYNTHESIS,*builtins,*extra))

@@ -1,10 +1,11 @@
 """Shared client transport: verified HTTPS or explicit loopback HTTP only."""
+import json
 import os
 from pathlib import Path
 import ssl
 from urllib.parse import urlsplit
 from urllib.request import (build_opener, HTTPSHandler, HTTPRedirectHandler,
-                            ProxyHandler)
+                            ProxyHandler, Request)
 
 
 def read_settings():
@@ -45,3 +46,27 @@ def client_opener(settings):
     if ca_file:
         context.load_verify_locations(cafile=ca_file)
     return build_opener(ProxyHandler({}), HTTPSHandler(context=context), NoRedirect())
+
+
+def api_client():
+    settings = read_settings()
+    base = validate_base(setting("SCP_API_URL", settings,
+                                 "http://127.0.0.1:" + setting("SCP_PORT", settings, "8000")))
+    opener = client_opener(settings)
+
+    def call(path, data=None, admin=False):
+        headers = {}
+        credential = setting("SCP_ADMIN_TOKEN" if admin else "SCP_ACCESS_TOKEN", settings)
+        if admin and not credential:
+            raise ValueError("Enrollment requires SCP_ADMIN_TOKEN")
+        if credential:
+            headers["Authorization"] = "Bearer " + credential
+        body = None
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        req = Request(base + path, data=body, headers=headers)
+        with opener.open(req, timeout=30) as response:
+            return json.load(response)
+
+    return call

@@ -2,6 +2,8 @@
 import json
 import os
 import unittest
+from tempfile import TemporaryDirectory
+from scripts.routes import parse, run
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -97,6 +99,58 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.client.get("/v1/agents/"+s).json()["last_sequence"], 0)
         self.assertEqual(self.client.get("/health/ready").status_code, 200)
         self.assertEqual(self.client.get("/v1/agents/nonexistent").status_code, 404)
+
+    def test_route_cli_through_api_and_restart(self):
+        def call(path, data=None, admin=False):
+            headers = {"Authorization": "Bearer "+TOKEN} if admin else {}
+            response = (self.client.get(path) if data is None
+                        else self.client.post(path, json=data, headers=headers))
+            self.assertIn(response.status_code, (200, 201), response.text)
+            return response.json()
+
+        def cli(*args):
+            return run(parse(list(map(str, args))), call)
+
+        with TemporaryDirectory() as folder:
+            def member(name, *options):
+                key = Path(folder, name + ".key")
+                public = key.with_suffix(".pub")
+                public.write_text(json.dumps(cli("keygen", name, key)))
+                self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+                self.assertNotIn("private_key", public.read_text())
+                with self.assertRaises(FileExistsError):
+                    cli("keygen", name, key)
+                cli("enroll", public, "--group", name, *options)
+                return key
+
+            a, b = member("route-a"), member("route-b")
+            lab = member("trusted", "--prior-bps", "7000")
+            voter = member("newcomer")
+            reporter = member("producer", "--role", "evidence")
+            curator = member("reviewer", "--role", "curator")
+            resolver = member("judge", "--role", "resolver")
+            cid = cli("publish", a, "examples/routes/lab-a.json")["result_id"]
+            second = cli("publish", b, "examples/routes/lab-b.json")["result_id"]
+            cli("vote", lab, cid, "yes")
+            cli("vote", voter, cid, "no")
+            self.assertAlmostEqual(cli("show", cid)["consensus"]["score"], 7/12)
+            self.assertEqual(cli("list", "--target", "unknown")["routes"], [])
+            page = call("/v1/routes?limit=1")
+            self.assertEqual(page["next_offset"], 1)
+            self.assertEqual(cli("list", "--offset", "1")["routes"][0]["claim_id"], second)
+            report = Path(folder, "result.txt")
+            report.write_text("Synthetic negative result")
+            eid = cli("report", reporter, cid, report, "test-run", "missed")["result_id"]
+            cli("review", curator, eid, "accept")
+            cli("resolve", resolver, cid, eid, "missed")
+            self.assertAlmostEqual(cli("weight", "trusted")["reputation"], .56)
+            self.assertAlmostEqual(cli("weight", "newcomer")["reputation"], .60)
+            saved = cli("list", "--target", "example:product-P", "--specification", "example:product-P/spec-1")
+            self.assertEqual(len(saved["routes"]), 2)
+            self.assertIs(saved["routes"][0]["outcome"], False)
+            self.assertAlmostEqual(saved["routes"][0]["score"], 7/12)
+            self.assertIsNone(saved["routes"][1]["score"])
+            self.assertEqual(saved, PostgresStore(self.app_dsn).routes())
 
     def test_signed_events_exact_retry_and_rollback(self):
         a, _ = self.register("rollback")

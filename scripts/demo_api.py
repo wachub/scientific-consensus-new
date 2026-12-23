@@ -3,11 +3,10 @@ import argparse
 import json
 import uuid
 from pathlib import Path
-from urllib.request import Request
 from urllib.parse import urlencode, quote
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from scripts.client_auth import read_settings, setting, validate_base, client_opener
+from scripts.client_auth import api_client
 from scp.core import digest, make_event, VERSION, PROFILE_VERSION
 from scp.profiles.examples import EXAMPLES, synthetic_claim, synthetic_observation
 from scp.quantities import DEFAULT_UNITS, exact, render
@@ -25,28 +24,9 @@ def main():
         parser.error("--contract-fixture requires --profile")
     if args.profile and not args.contract_fixture and args.profile not in EXAMPLES:
         parser.error("a structured profile requires --contract-fixture")
-    settings = read_settings()
-    token = setting("SCP_ADMIN_TOKEN", settings)
-    access = setting("SCP_ACCESS_TOKEN", settings)
-    if not token:
-        raise SystemExit("Set SCP_ADMIN_TOKEN or generate .env using scripts/init_env.py")
-    try:
-        base = validate_base(setting("SCP_API_URL", settings,
-                                     "http://127.0.0.1:"+settings.get("SCP_PORT","8000")))
-    except ValueError as exc:
-        raise SystemExit(str(exc))
-    opener = client_opener(settings)
+    call = api_client()
     suffix = uuid.uuid4().hex[:12]
     version=PROFILE_VERSION if args.profile else VERSION
-
-    def call(path, data=None, admin=False):
-        headers = {"Content-Type":"application/json"} if data is not None else {}
-        credential = token if admin else access
-        if credential:
-            headers["Authorization"] = "Bearer " + credential
-        req = Request(base+path, data=json.dumps(data).encode() if data is not None else None, headers=headers)
-        with opener.open(req, timeout=30) as response:
-            return json.load(response)
 
     structured_observation = None
     if args.contract_fixture:

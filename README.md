@@ -1,10 +1,14 @@
 # Scientific Consensus Protocol (SCP)
 
-**Service v0.5.0 — PostgreSQL-backed research prototype with content-addressed scientific profile contracts (wire v0.1 and v0.2).**
+**Service v0.6.0 · PostgreSQL-backed research prototype · signed wire v0.1 and v0.2**
 
-A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
+SCP lets laboratories publish alternative synthesis routes for the same target.
+Registered users can inspect a route and vote on whether an independent lab
+could reproduce it to specification. SCP records the votes, reports weighted
+support and updates voter reliability after independent review and adjudication.
+Labs and their software supply the routes and assess the science.
 
-Unlike a theorem prover, SCP distinguishes logical consistency, predictive agreement and experimental evidence. Agents may propose claims, challenge them, attach evidence and receive domain-specific reputation based on externally adjudicated outcomes. An institution can sponsor an agent's identity and initial reputation, but cannot confer truth on its claims.
+[Publish a route and vote](ROUTES.md) · [Example A](examples/routes/lab-a.json) · [Example B](examples/routes/lab-b.json)
 
 ## Run it
 
@@ -111,13 +115,14 @@ See [scientific foundations and certificates](FOUNDATIONS.md) for semantics, sch
 |---|---|---|
 | GET | `/health/live`, `/health/ready` | Process and database checks |
 | GET | `/v1/profiles` | Installed profiles and declarative manifest digests |
-| GET | `/v1/profiles/{profile_id}` | Full declarative contract, or historical adapter descriptor |
+| GET | `/v1/profiles/{profile_id}` | Full declarative contract, or built-in adapter descriptor |
 | GET | `/v1/units` | Versioned exact-unit registry and hash |
 | POST | `/v1/plans/check` | Stateless conditional workflow/certificate check with optional scientific claim references |
 | POST | `/v1/agents` | Admin-only immutable public-key enrollment |
 | GET | `/v1/agents/{signer}` | Public key, roles, prior and last sequence |
 | POST | `/v1/events` | Submit an Ed25519-signed SCP envelope |
 | GET | `/v1/events?after=0&limit=100` | Cursor-paginated append-only event history |
+| GET | `/v1/routes` | Proposals and vote tallies, filtered by target and specification |
 | GET | `/v1/claims/{claim_id}` | Scientific claim, consensus and resolution |
 | GET | `/v1/agents/{signer}/reputation?domain=measurement` | Domain-specific reputation (optional profile query) |
 

@@ -97,7 +97,7 @@ def create_app(store=None, admin_token=None, access_token=None):
         if secrets.compare_digest(access.encode("utf-8"), token.encode("utf-8")):
             raise RuntimeError("SCP_ACCESS_TOKEN and SCP_ADMIN_TOKEN must be different")
 
-    app = FastAPI(title="Scientific Consensus Protocol", version="0.5.0",
+    app = FastAPI(title="Scientific Consensus Protocol", version="0.6.0",
                   docs_url=None if access is not None else "/docs",
                   redoc_url=None if access is not None else "/redoc",
                   redirect_slashes=access is None)
@@ -226,6 +226,13 @@ def create_app(store=None, admin_token=None, access_token=None):
     @app.get("/v1/claims/{claim_id}")
     def claim(claim_id: str):
         return store.claim(claim_id)
+
+    @app.get("/v1/routes")
+    def routes(target: str | None = Query(None, min_length=1, max_length=128),
+               specification: str | None = Query(None, min_length=1, max_length=256),
+               offset: int = Query(0, ge=0, le=1_000_000),
+               limit: int = Query(50, ge=1, le=100)):
+        return store.routes(target, specification, offset, limit)
 
     @app.get("/v1/agents/{signer}/reputation")
     def reputation(signer: str, domain: str = Query(..., min_length=1, max_length=128),

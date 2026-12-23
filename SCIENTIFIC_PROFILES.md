@@ -1,6 +1,8 @@
 # Scientific profiles: extension architecture and compatibility contract
 
-**Service v0.5.0 · signed wire format `scp-0.2` · declarative format `scp-structured-profile-1`.**
+**Service v0.6.0 · signed wire format `scp-0.2` · declarative format `scp-structured-profile-1`.**
+
+The built-in [synthesis route adapter](ROUTES.md) uses a Python validator for linked material references and a fixed binary ballot in the ledger. It has no declarative manifest.
 
 SCP is domain-neutral scientific evidence infrastructure. It does not claim
 to implement the scientific semantics of chemistry, biology or physics. A

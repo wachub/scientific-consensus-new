@@ -5,6 +5,7 @@ Replaying the existing reference verifier avoids a second scientific semantics.
 """
 import json
 import re
+from itertools import islice
 from contextlib import contextmanager
 
 import psycopg
@@ -13,7 +14,7 @@ from psycopg.types.json import Jsonb
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .core import Agent, Ledger, ProtocolError, canonical, event_id, require
-from .profiles import default_profiles
+from .profiles import default_profiles, SYNTHESIS
 from .plans import verify_plan
 from .wire import digest
 
@@ -177,6 +178,24 @@ class PostgresStore:
                     "wire_version": ledger.claim_versions[cid], "profile_id": ledger.claim_profiles[cid],
                     "consensus": ledger.consensus(cid),
                     "resolution": ledger.resolutions.get(cid)}
+
+    def routes(self, target=None, specification=None, offset=0, limit=50):
+        """Matching proposals in immutable publication order, from one snapshot."""
+        with self._tx() as c:
+            ledger = self._replay(c)
+            matches = ((cid, claim) for cid, claim in ledger.claims.items()
+                       if ledger.claim_profiles[cid] == SYNTHESIS.profile_id
+                       and (target is None or claim["context"]["target"] == target)
+                       and (specification is None or claim["context"]["specification"] == specification))
+            page = list(islice(matches, offset, offset + limit + 1))
+            routes = []
+            for cid, claim in page[:limit]:
+                context = claim["context"]
+                routes.append({"author": claim["author"], "source": context["source"],
+                               "target": context["target"], "specification": context["specification"],
+                               **ledger.consensus(cid),
+                               "outcome": ledger.resolutions.get(cid, {}).get("outcome")})
+            return {"routes": routes, "next_offset": offset + limit if len(page) > limit else None}
 
     def reputation(self, signer, domain, profile_id=None):
         with self._tx() as c:

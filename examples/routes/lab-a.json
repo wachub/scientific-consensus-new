@@ -1,0 +1,11 @@
+{
+  "profile": "chemistry.synthesis-route@1",
+  "target": "example:product-P",
+  "specification": "example:product-P/spec-1",
+  "source": "example:lab-a/route-7/v1",
+  "starting_materials": ["example:A", "example:B"],
+  "steps": [
+    {"inputs": ["example:A"], "method_ref": "example:lab-a/m1", "output": "intermediate-I"},
+    {"inputs": ["intermediate-I", "example:B"], "method_ref": "example:lab-a/m2", "output": "example:product-P"}
+  ]
+}
