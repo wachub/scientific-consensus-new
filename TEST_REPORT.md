@@ -182,5 +182,17 @@ to retain all historical synthetic and published-data regressions, install
 a separate declarative profile pack through the read-only Compose overlay,
 execute both reference contract examples through the signed ledger, replay
 after restart and execute the external profile over verified HTTPS.
-The new Docker integration is pending CI; these checks do not constitute
+The local results alone do not constitute
 scientific validation of a particular domain representation.
+
+### Service v0.5.0 GitHub Actions verification — passed
+
+[Run 51422826690](https://github.com/wachub/scientific-consensus-new/actions/runs/51422826690) completed successfully for implementation commit `500c9084c4330557a697a4381a1aab002a734285`.
+
+- **89/89 tests passed**, including nine real PostgreSQL integration tests. The modified-manifest historical replay failed closed as expected.
+- Synthetic benchmark, stress and published-data evaluations passed with historical profile semantics unchanged.
+- Docker started with the separate read-only manifest directory. The two structured reference contracts ran through the signed ledger, including external categorical profile discovery and validation.
+- All nine historical/structured synthetic demo claims were recovered after container recreation with expected profile IDs and statuses; the evidence-linked conditional workflow certificate report remained identical.
+- The credential-protected Nginx overlay and structured external-profile signed workflow passed over verified HTTPS, along with certificate trust, access control, request-size and rate-limit checks.
+
+These results establish extension and replay behavior for the tested reference contracts; they do not certify scientific validity in any discipline.
