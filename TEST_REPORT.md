@@ -83,3 +83,12 @@ and [evaluation/METHODOLOGY.md](evaluation/METHODOLOGY.md).
   The CI workflow also retains all existing PostgreSQL and Docker checks.
 - Fresh GitHub Actions verification for this evaluation change is separate from
   the v0.4.0 CI pass above; the local run did not exercise the PostgreSQL service.
+
+### Evaluation GitHub Actions verification — passed
+
+[Run 51340414212](https://github.com/wachub/scientific-consensus-new/actions/runs/51340414212) completed successfully for evaluation commit `5d27b6c2a7d094b1266545f9adc859b0826edb0b`.
+
+- **62/62 tests passed, none skipped**, including all seven real PostgreSQL tests and the six benchmark regression tests.
+- Reduced benchmark smoke run completed (144 forecast cases, 18 evidence trials, 40 workflow checks and vector plot generation).
+- Docker build, health checks, signed cross-disciplinary workflows, evidence-linked certificate checking and container-recreation persistence all passed.
+- These are implementation checks, not real-world scientific validation.

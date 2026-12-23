@@ -295,5 +295,4 @@ non-timing raw/summary files byte-for-byte, including all 8,640 forecasts, all
 432 evidence trials and all per-scenario reputation traces. The 960 workflow
 labels, decisions and rejection reasons matched exactly after excluding runtime. The existing v0.4.0 GitHub Actions
 integration results remain documented in [TEST_REPORT.md](../TEST_REPORT.md).
-The new CI workflow must be independently checked on GitHub before claiming
-a fresh PostgreSQL/Docker pass.
+The new [GitHub Actions run 51340414212](https://github.com/wachub/scientific-consensus-new/actions/runs/51340414212) passed at evaluation commit `5d27b6c2a7d094b1266545f9adc859b0826edb0b`: all 62 tests passed, including seven actual PostgreSQL integration tests, followed by the benchmark smoke run, Docker build/health, seven signed workflows, linked plan checking and persistence after container recreation. This does not change the scope of the separate in-memory performance benchmark.
