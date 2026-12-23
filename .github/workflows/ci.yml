@@ -34,6 +34,8 @@ jobs:
         run: python -m benchmarks.run --quick --out /tmp/scp-benchmark
       - name: Additional stress and calibration smoke run
         run: python -m benchmarks.stress --quick --out /tmp/scp-stress
+      - name: Published-data evaluation (offline pinned extract)
+        run: python -m benchmarks.empirical --out /tmp/scp-empirical --no-plots
       - run: python scripts/init_env.py
       - run: docker compose config --quiet
       - run: docker compose up -d --build --wait

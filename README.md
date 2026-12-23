@@ -155,3 +155,24 @@ python -m benchmarks.stress --out evaluation/reproduced/stress
 PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
 
 Deployment defaults to loopback-only HTTP; remote use needs TLS, request/rate controls, appropriate data-access policy, backups and an independently reviewed operational configuration. Public read endpoints expose submitted claim and evidence metadata. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.
+
+### Published scientific data case study
+
+The [published-data evaluation](evaluation/EMPIRICAL_CASE_STUDY.md) replays
+272 paired OD730 measurements from Mager et al. (2023), across 34 source
+workbooks and eight conservative institutional blocks. The case study uses
+the actual signed ledger and biology profile, including observed disagreements,
+disclosed evidence copies, and retrospective leave-one-block-out aggregation.
+It reports the majority baseline's lower Brier loss and the core's
+common-uploader over-grouping limitation alongside SCP's disclosed-copy
+invariance; the demonstration does not assert true independence, laboratory
+endorsement or real-world reputation learning.
+
+```sh
+python -m pip install -r requirements-benchmark.txt
+python -m benchmarks.empirical --out evaluation/reproduced/empirical
+```
+
+See the [pinned source extract](evaluation/empirical_data/),
+[complete results](evaluation/empirical_results/), and the
+[conference abstract integrating published data](evaluation/ABSTRACT_EMPIRICAL.md).

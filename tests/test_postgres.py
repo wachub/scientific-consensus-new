@@ -128,6 +128,34 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(sorted(r.status_code for r in outcomes), [201,422])
         self.assertEqual(self.client.get("/v1/agents/"+a).json()["last_sequence"], 2)
 
+    def test_published_measurement_replay_persists(self):
+        from benchmarks.empirical import support_study
+        from benchmarks.empirical_data import load_data
+        _, journals = support_study(load_data(), audit=True, samples=("EVC -",), thresholds=(1,))
+        journal = journals["site_range"]
+        headers = {"Authorization": "Bearer " + TOKEN}
+        for name, a in journal["registry"].items():
+            r = self.client.post("/v1/agents", headers=headers,
+                                 json={"signer": name, "public_key": a["public_key"],
+                                       "control_group": a["group"], "roles": a["roles"],
+                                       "prior_bps": a["prior_bps"]})
+            self.assertEqual(r.status_code, 201, r.text)
+        # First claim + nine observed site ranges and their reviews, then
+        # one disclosed copy/review. All 21 are authentic demo envelopes.
+        cid = None
+        for event in journal["events"][:21]:
+            r = self.client.post("/v1/events", json=event)
+            self.assertEqual(r.status_code, 201, r.text)
+            if event["kind"] == "claim":
+                cid = r.json()["result_id"]
+        with TestClient(create_app(PostgresStore(self.app_dsn), TOKEN)) as restarted:
+            r = restarted.get("/v1/claims/" + cid)
+            self.assertEqual(r.status_code, 200, r.text)
+            result = r.json()
+            self.assertEqual(result["consensus"]["supporting_empirical_groups"], 8)
+            self.assertEqual(result["consensus"]["status"], "UNASSESSED")
+            self.assertIsNone(result["resolution"])
+
     def test_replication_reputation_and_restart(self):
         a,_ = self.register("institution",prior={"measurement":7000})
         b,_ = self.register("newcomer")

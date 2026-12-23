@@ -115,3 +115,16 @@ See [evaluation/STRESS_REPORT.md](evaluation/STRESS_REPORT.md).
 - **67/67 tests passed, none skipped**, including seven actual PostgreSQL integration tests, six original benchmark tests and five supplementary stress tests.
 - Original and supplementary benchmark smoke runs and SVG generation passed.
 - Docker build/health, signed cross-disciplinary workflows, evidence-linked plan checking and persistence after container recreation passed.
+
+## Published interlaboratory-data replay
+
+See [evaluation/EMPIRICAL_CASE_STUDY.md](evaluation/EMPIRICAL_CASE_STUDY.md).
+The 34 source workbooks were checksum-verified before extraction; the
+272-pair numerical extract and all machine-readable results reproduced
+byte-for-byte locally. Added three offline regression tests (pinned data
+integrity, signed typed-evidence replay and duplication/group sensitivity,
+held-out label isolation and all-source forecast copying), one real PostgreSQL
+integration test using a published-data subset, and a full offline empirical
+benchmark CI step. Local test discovery: **71 tests, 63 passed, eight PostgreSQL
+tests skipped** because no disposable database was configured locally. CI
+verification is tracked separately. No protocol or storage semantics changed.
