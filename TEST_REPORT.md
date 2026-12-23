@@ -148,3 +148,15 @@ ports, validates TLS trust and TLS versions, authentication and limits, runs
 a signed workflow and linked plan over HTTPS, and tests HTTP 429 responses.
 See the CI run for the corresponding implementation commit for live results;
 the local contract tests do not replace that deployment test or a security audit.
+
+### Service v0.4.1 GitHub Actions verification — passed
+
+[Run 51420381643](https://github.com/wachub/scientific-consensus-new/actions/runs/51420381643) completed successfully for implementation commit `cb72c8e3583b2459ca3aef475a49c5c16cbdf13a`.
+
+- All 79 tests passed, including eight actual PostgreSQL integration tests.
+- Existing synthetic, stress and published-data evaluations, Docker build and persistence checks passed.
+- The real Nginx HTTPS overlay started successfully; configuration validation passed and API/database host port bindings were absent.
+- The HTTPS integration confirmed TLS 1.2 and 1.3, trusted certificate verification, rejected untrusted certificates and plaintext access, member/admin separation, non-public readiness, response headers and the 64 KiB body limit.
+- A signed biological workflow and linked conditional plan passed over verified HTTPS. Nginx returned HTTP 429 under the disposable rate-limit load.
+
+This is a functional integration result, not a production security audit or evidence of public-domain certificate provisioning.
