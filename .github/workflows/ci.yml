@@ -80,7 +80,10 @@ jobs:
           python -m scripts.test_https --rate-limit
       - name: Collect logs on failure
         if: failure()
-        run: docker compose -f compose.yaml -f compose.https.yaml logs --tail=100
+        run: |
+          if [ -f .env ]; then
+            docker compose -f compose.yaml -f compose.https.yaml logs --tail=100
+          fi
       - name: Remove disposable CI containers and volume
         if: always()
         run: |

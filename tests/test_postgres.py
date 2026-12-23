@@ -135,9 +135,14 @@ class DatabaseTests(unittest.TestCase):
             self.assertAlmostEqual(cli("show", cid)["score"], 7/12)
             self.assertEqual(cli("list", "--target", "unknown")["routes"], [])
             spec = load("examples/routes/lab-a.json")["specification"]
-            page = self.client.get("/v1/routes", params={"limit":1,"specification":spec}).json()
+            filters = {"target": "example:product-P", "specification": spec}
+            page = self.client.get("/v1/routes", params={"limit": 1, **filters}).json()
+            self.assertEqual(page["routes"][0]["route_id"], cid)
             self.assertEqual(page["next_offset"], 1)
-            self.assertEqual(cli("list", "--specification", spec, "--offset", "1")["routes"][0]["route_id"], second)
+            next_page = cli("list", "--target", filters["target"], "--specification", spec,
+                            "--offset", page["next_offset"])
+            self.assertEqual(next_page["routes"][0]["route_id"], second)
+            self.assertIsNone(next_page["next_offset"])
             self.assertEqual(cli("export", cid), load("examples/routes/lab-a.json"))
             self.assertEqual(cid, digest(cli("export", cid)))
             eid = cli("report", reporter, "examples/reports/lab-c.json")["result_id"]
