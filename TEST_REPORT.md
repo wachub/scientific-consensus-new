@@ -50,3 +50,14 @@ Results of the new CI run will be recorded separately from the earlier v0.2 veri
 - New tests cover exact quantity conversion and incompatible units, registry extension and content identity, rational bounds, deterministic graph scheduling and cycle rejection, conservative interval resources, Boolean/unknown facts, capacity and conservation checks, goals, invariants, non-mutation of input models, and conditional claim references.
 - New profile tests check cross-unit observations and registry binding while preserving `@1` behavior. A new API transport test exercises the unit manifest and structured plan rejection.
 - CI is configured to check both profile versions across the three disciplines and validate the linked plan report before and after Docker container recreation, using real PostgreSQL.
+
+### Service v0.4.0 GitHub Actions verification — passed
+
+[Run 51295148961](https://github.com/wachub/scientific-consensus-new/actions/runs/51295148961) completed successfully for implementation commit `603caa8d183cd3f89664a5eb62c5d2895ce53a4c`.
+
+- **56/56 tests passed, none skipped**, including seven real PostgreSQL tests.
+- Compose/image build and database/API health checks passed.
+- Seven synthetic signed workflows (legacy plus chemistry, biology and experimental physics under both measurement profile versions) passed, including exact source-to-target unit conversions.
+- Conditional plan checking against a referenced scientific claim passed.
+- All seven claims were retrieved after container recreation with their expected profile identities and statuses; the evidence-linked plan report was reproduced byte-for-byte from the same journal.
+- The checks validate declared models and software behavior, not the physical feasibility of a real experimental procedure.
