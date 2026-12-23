@@ -1,0 +1,41 @@
+{
+  "format": "scp-route-1",
+  "author": "SCP example contributors",
+  "source": "https://edu.rsc.org/experiments/separating-sand-and-salt-by-filtering-and-evaporation/386.article",
+  "target": "NaCl",
+  "specification": "Recover a dry salt fraction with no visible grains of sand. No numerical purity claim.",
+  "product": "recovered",
+  "materials": {
+    "mixture": {"name": "Sand and common salt", "composition": "Approximately 20% sodium chloride by mass"},
+    "water": {"name": "Water", "identifiers": ["formula:H2O"]},
+    "suspension": {"name": "Sand suspended in aqueous sodium chloride"},
+    "sand": {"name": "Retained sand"},
+    "brine": {"name": "Aqueous sodium chloride"},
+    "NaCl": {"name": "Sodium chloride", "form": "solid", "identifiers": ["formula:NaCl"]}
+  },
+  "starting_materials": [
+    {"id": "sample", "material": "mixture"},
+    {"id": "solvent", "material": "water"}
+  ],
+  "steps": [
+    {
+      "id": "dissolution",
+      "inputs": ["sample", "solvent"],
+      "method": "Selective dissolution of the soluble fraction.",
+      "outputs": [{"id": "slurry", "material": "suspension"}]
+    },
+    {
+      "id": "filtration",
+      "inputs": ["slurry"],
+      "method": "Solid-liquid separation by filtration.",
+      "equipment": ["Filter paper", "Funnel"],
+      "outputs": [{"id": "residue", "material": "sand"}, {"id": "filtrate", "material": "brine"}]
+    },
+    {
+      "id": "recovery",
+      "inputs": ["filtrate"],
+      "method": "Recovery of the dissolved salt by evaporation and drying.",
+      "outputs": [{"id": "recovered", "material": "NaCl"}]
+    }
+  ]
+}

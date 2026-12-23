@@ -1,4 +1,4 @@
-name: Protocol and PostgreSQL checks
+name: Chemistry interchange and reference server
 on:
   push:
   pull_request:
@@ -22,75 +22,39 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
-      SCP_PROFILE_PACK_DIR: ./examples/profile-packs
       SCP_TEST_DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/scp_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements-benchmark.txt
+      - name: Install just the file tools and exercise them outside the checkout
+        run: |
+          python -m pip install .
+          python -m unittest discover -s tests -p test_format.py -v
+          node tests/interop.mjs
+          cd "$RUNNER_TEMP"
+          python -c "import scp, sys; assert not {'psycopg', 'fastapi', 'server'} & sys.modules.keys()"
+          scp-chem check "$GITHUB_WORKSPACE/examples/reports/lab-c.json" --route "$GITHUB_WORKSPACE/examples/routes/lab-a.json" --artifact "$GITHUB_WORKSPACE/examples/reports/record.txt"
+      - run: python -m pip install -r requirements-test.txt
       - run: python -m unittest discover -s tests -v
-      - name: Benchmark smoke run (not publication results)
-        run: python -m benchmarks.run --quick --out /tmp/scp-benchmark
-      - name: Additional stress and calibration smoke run
-        run: python -m benchmarks.stress --quick --out /tmp/scp-stress
-      - name: Published-data evaluation (offline pinned extract)
-        run: python -m benchmarks.empirical --out /tmp/scp-empirical --no-plots
       - run: python scripts/init_env.py
-      - run: docker compose -f compose.yaml -f compose.profiles.yaml config --quiet
-      - run: docker compose -f compose.yaml -f compose.profiles.yaml up -d --build --wait
-      - name: Run legacy compatibility and declarative contract demonstrations
+      - name: Publish a standalone route on loopback
         run: |
-          python -m scripts.demo_api > /tmp/scp-demo-legacy.json
-          python -m scripts.demo_api --profile chemistry.measurement@1 > /tmp/scp-demo-chemistry.json
-          python -m scripts.demo_api --profile biology.measurement@1 > /tmp/scp-demo-biology.json
-          python -m scripts.demo_api --profile experimental-physics.measurement@1 > /tmp/scp-demo-physics.json
-          python -m scripts.demo_api --profile chemistry.measurement@2 > /tmp/scp-demo-chemistry2.json
-          python -m scripts.demo_api --profile biology.measurement@2 > /tmp/scp-demo-biology2.json
-          python -m scripts.demo_api --profile experimental-physics.measurement@2 > /tmp/scp-demo-physics2.json
-          python -m scripts.profile_contract scp/profiles/manifests/generic.quality-gate@1.json --fixture examples/profile-fixtures/quality-gate.json
-          python -m scripts.demo_api --profile generic.quality-gate@1 --contract-fixture examples/profile-fixtures/quality-gate.json > /tmp/scp-demo-quality.json
-          python -m scripts.demo_api --profile example.classification@1 --contract-fixture examples/profile-fixtures/classification.json > /tmp/scp-demo-classification.json
-      - name: Check abstract workflow and linked evidence
-        run: |
-          claim=$(python -c "import json; print(json.load(open('/tmp/scp-demo-chemistry2.json'))['claim_id'])")
-          python -m scripts.demo_plan --api http://127.0.0.1:8000 --claim-ref "$claim" > /tmp/scp-plan-before.json
-          python - <<'PY'
-          import json
-          report=json.load(open('/tmp/scp-plan-before.json'))
-          assert report['claim_assessments'][0]['status']=='REPLICATED_SUPPORT'
-          assert report['physical_feasibility']=='NOT_VERIFIED'
-          PY
-      - name: Verify persistence after container recreation
-        run: |
-          docker compose -f compose.yaml -f compose.profiles.yaml down
-          docker compose -f compose.yaml -f compose.profiles.yaml up -d --wait
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          from urllib.request import urlopen
-          files=list(Path('/tmp').glob('scp-demo-*.json'))
-          assert len(files)==9
-          for file in files:
-              saved=json.loads(file.read_text())
-              with urlopen('http://127.0.0.1:8000/v1/claims/'+saved['claim_id'], timeout=15) as r:
-                  claim=json.load(r)
-                  assert claim['consensus']['status']=='REPLICATED_SUPPORT'
-                  assert claim['profile_id']==saved['profile_id']
-          PY
-          claim=$(python -c "import json; print(json.load(open('/tmp/scp-demo-chemistry2.json'))['claim_id'])")
-          python -m scripts.demo_plan --api http://127.0.0.1:8000 --claim-ref "$claim" > /tmp/scp-plan-after.json
-          cmp /tmp/scp-plan-before.json /tmp/scp-plan-after.json
+          docker compose up -d --build --wait
+          python -m scripts.routes keygen author "$RUNNER_TEMP/author.key" > "$RUNNER_TEMP/author.pub"
+          python -m scripts.routes enroll "$RUNNER_TEMP/author.pub" --group lab-a
+          python -m scripts.routes publish "$RUNNER_TEMP/author.key" examples/routes/lab-a.json
+          docker compose down
       - name: Start the credential-protected HTTPS deployment
         run: |
           python scripts/init_tls.py
-          docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml config --quiet
-          docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml up -d --build --wait
-          docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml exec -T proxy nginx -t -c /etc/nginx/scp.conf
+          docker compose -f compose.yaml -f compose.https.yaml config --quiet
+          docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+          docker compose -f compose.yaml -f compose.https.yaml exec -T proxy nginx -t -c /etc/nginx/scp.conf
           python - <<'PY'
           import json, subprocess
-          compose=['docker','compose','-f','compose.yaml','-f','compose.profiles.yaml','-f','compose.https.yaml']
+          compose=['docker','compose','-f','compose.yaml','-f','compose.https.yaml']
           for service in ('api','db'):
               cid=subprocess.check_output(compose+['ps','-q',service],text=True).strip()
               assert cid
@@ -104,25 +68,22 @@ jobs:
           SCP_CA_FILE: tls/fullchain.pem
         run: |
           python -m scripts.test_https
-          # Allow the per-IP token bucket to recover between tests.
           sleep 5
-          python -m scripts.demo_api --profile example.classification@1 --contract-fixture examples/profile-fixtures/classification.json > /tmp/scp-secure-demo.json
-          claim=$(python -c "import json; print(json.load(open('/tmp/scp-secure-demo.json'))['claim_id'])")
-          python -m scripts.demo_plan --api "$SCP_API_URL" --claim-ref "$claim" > /tmp/scp-secure-plan.json
-          python - <<'PY'
-          import json
-          report=json.load(open('/tmp/scp-secure-plan.json'))
-          assert report['claim_assessments'][0]['status']=='REPLICATED_SUPPORT'
-          assert report['physical_feasibility']=='NOT_VERIFIED'
-          PY
+          rid=$(python -m scp check examples/routes/lab-a.json)
+          python -m scripts.routes export "$rid" > "$RUNNER_TEMP/route.json"
+          cmp <(python -m scp canonical examples/routes/lab-a.json) <(python -m scp canonical "$RUNNER_TEMP/route.json")
+          python -m scripts.routes keygen voter "$RUNNER_TEMP/voter.key" > "$RUNNER_TEMP/voter.pub"
+          python -m scripts.routes enroll "$RUNNER_TEMP/voter.pub" --group lab-b
+          python -m scripts.routes vote "$RUNNER_TEMP/voter.key" "$rid" yes
+          python -m scripts.routes show "$rid" | python -c "import json,sys; assert json.load(sys.stdin)['yes_votes']==1"
           sleep 5
           python -m scripts.test_https --rate-limit
       - name: Collect logs on failure
         if: failure()
-        run: docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml logs --tail=100
+        run: docker compose -f compose.yaml -f compose.https.yaml logs --tail=100
       - name: Remove disposable CI containers and volume
         if: always()
         run: |
           if [ -f .env ]; then
-            docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml down -v --remove-orphans
+            docker compose -f compose.yaml -f compose.https.yaml down -v --remove-orphans
           fi

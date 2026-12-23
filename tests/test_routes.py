@@ -1,133 +1,136 @@
-import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from scp.core import Agent, Ledger
-from scp.profiles.synthesis import PROFILE, route_claim
-from scp.wire import PROFILE_VERSION, ProtocolError, digest, make_event
-from scripts.routes import parse, read_route, run
-
-
-def example(name="a"):
-    return json.loads(Path(f"examples/routes/lab-{name}.json").read_text())
+from scp import ROUTE, ProtocolError, digest, load
+from server.core import Agent, Ledger, make_event
+from scripts.routes import fetch, parse, run
 
 
 class RouteTests(unittest.TestCase):
     def setUp(self):
-        self.keys = {name: Ed25519PrivateKey.generate() for name in
-                     ("author", "affiliate", "lab", "lab2", "user", "other", "reporter", "reviewer", "resolver")}
-        self.registry = {name: Agent(key.public_key(), {"affiliate": "author", "lab2": "lab"}.get(name, name),
-                         frozenset(["evidence", "curator", "resolver"]),
-                         {"chemistry": 7000} if name == "lab" else {}) for name, key in self.keys.items()}
+        self.keys = {n: Ed25519PrivateKey.generate() for n in
+                     ("author", "affiliate", "lab", "lab2", "user", "other", "producer", "curator", "judge")}
+        self.registry = {n: Agent(k.public_key(), {"affiliate": "author", "lab2": "lab"}.get(n, n),
+                                  frozenset(["evidence", "curator", "resolver"]),
+                                  7000 if n == "lab" else 5000) for n, k in self.keys.items()}
         self.ledger = Ledger(self.registry)
-        self.a = self.send("author", "claim", route_claim(example()))
-        self.b = self.send("other", "claim", route_claim(example("b")))
+        self.a = self.send("author", "route", load("examples/routes/lab-a.json"))
+        self.b = self.send("other", "route", load("examples/routes/lab-b.json"))
+        self.report = load("examples/reports/lab-c.json")
 
     def send(self, name, kind, payload):
-        return self.ledger.append(make_event(self.keys[name], name, self.ledger.seq.get(name, 0)+1,
-                                             kind, payload, version=PROFILE_VERSION))
+        seq = self.ledger.seq.get(name, 0) + 1
+        return self.ledger.append(make_event(self.keys[name], name, seq, kind, payload))
 
-    def vote(self, name, p, cid=None):
-        return self.send(name, "forecast", {"claim_id": cid or self.a, "p_bps": p, "evidence_ids": []})
+    def vote(self, name, yes, rid=None, refs=()):
+        return self.send(name, "vote", {"route_id": rid or self.a, "yes": yes, "report_ids": list(refs)})
 
-    def report(self, name="reporter", context=None, result="missed", outcome="oppose"):
-        return self.send(name, "evidence", {"claim_id": self.a, "kind": "empirical", "outcome": outcome,
-            "artifact_sha256": digest("report"), "roots": ["record-1"],
-            "observation": {"context_sha256": digest(context or example()), "result": result}})
+    def review(self, ref, signer="curator", accept=True):
+        self.send(signer, "review", {"report_id": ref, "accept": accept})
 
-    def test_invalid_paths_and_misleading_question(self):
-        for change in ({"target": "other"}, {"starting_materials": ["example:A", "example:B", "unused"]},
-                       {"steps": []}, {"steps": example()["steps"][::-1]}, {"steps": [None]},
-                       {"starting_materials": ["example:A", "example:A"]}):
+    def resolve(self, ref, signer="judge"):
+        self.send(signer, "resolution", {"route_id": self.a, "report_id": ref, "result": "missed"})
+
+    def test_group_caps_and_eligibility(self):
+        for name, yes in (("author", True), ("affiliate", False), ("user", 1)):
             with self.assertRaises(ProtocolError):
-                route_claim({**example(), **change})
-        for change in ({"method_ref": ""}, {"inputs": []}, {"inputs": [[]]},
-                       {"output": "example:A"}, {"inputs": ["unknown"]}):
-            route = example()
-            route["steps"][0].update(change)
-            with self.assertRaises(ProtocolError):
-                route_claim(route)
+                self.vote(name, yes)
+        self.vote("lab", True)
+        self.vote("lab2", True)
+        self.vote("user", False)
         with self.assertRaises(ProtocolError):
-            self.send("other", "claim", {**route_claim(example()), "predicate": "Is this route cheap?"})
-
-    def test_votes_are_independent_and_group_capped(self):
-        self.assertIsNone(self.ledger.consensus(self.a)["score"])
-        for name, p in (("author", 10000), ("affiliate", 0), ("user", 5000)):
-            with self.assertRaises(ProtocolError):
-                self.vote(name, p)
-        self.vote("lab", 10000)
-        self.vote("lab2", 10000)
-        self.vote("user", 0)
-        with self.assertRaises(ProtocolError):
-            self.vote("user", 10000)
+            self.vote("user", True)
         tally = self.ledger.consensus(self.a)
-        self.assertEqual((tally["yes_votes"], tally["no_votes"], tally["forecast_groups"]), (2, 1, 2))
+        self.assertEqual((tally["yes_votes"], tally["no_votes"], tally["voter_groups"]), (2, 1, 2))
         self.assertAlmostEqual(tally["score"], 7/12)
         self.assertIsNone(self.ledger.consensus(self.b)["score"])
 
-    def test_external_outcome_changes_future_weights_and_preserves_history(self):
-        self.vote("lab", 10000)
-        self.vote("user", 0)
-        for name in ("author", "affiliate", "lab2"):
-            with self.assertRaises(ProtocolError):
-                self.report(name)
+    def test_duplicate_and_related_reports(self):
+        first = self.send("producer", "report", self.report)
         with self.assertRaises(ProtocolError):
-            self.report(context=example("b"))
-        with self.assertRaises(ProtocolError):
-            self.report(result="met")
-        self.report(result="inconclusive", outcome="inconclusive")
+            self.send("other", "report", self.report)
+        second = self.send("other", "report", {**self.report, "source": "another"})
+        self.review(first)
+        self.review(second)
+        self.assertEqual(self.ledger.consensus(self.a)["opposing_groups"], 1)
+
+    def test_indirect_lineage_merges_votes(self):
+        r = {**self.report, "kind": "literature"}
+        refs = [self.send(n, "report", {**r, "artifact_sha256": digest(n), "roots": roots})
+                for n, roots in (("producer", ["a"]), ("other", ["b"]), ("curator", ["a", "b"]))]
+        for n, ref in zip(("lab", "user", "judge"), refs):
+            self.vote(n, True, refs=[ref])
+        self.assertEqual(self.ledger.consensus(self.a)["voter_groups"], 1)
         self.assertTrue(self.ledger.consensus(self.a)["voting_open"])
-        eid = self.report()
         with self.assertRaises(ProtocolError):
-            self.vote("other", 0)
-        review = {"evidence_id": eid, "accept": True}
-        resolution = {"claim_id": self.a, "evidence_id": eid, "outcome": False}
+            self.vote("user", True, self.b, [refs[0]])
+        self.review(refs[0])
         with self.assertRaises(ProtocolError):
-            self.send("resolver", "resolution", resolution)
+            self.resolve(refs[0], "other")
+
+    def test_conflicting_results(self):
+        ref = self.send("producer", "report", self.report)
+        other = self.send("other", "report", {**self.report, "result": "met"})
+        self.review(ref)
+        self.review(other)
+        with self.assertRaisesRegex(ProtocolError, "conflicting"):
+            self.resolve(ref)
+
+    def test_external_result_and_restart(self):
+        self.vote("lab", True)
+        self.vote("user", False)
+        for name in ("affiliate", "lab2"):
+            with self.assertRaises(ProtocolError):
+                self.send(name, "report", self.report)
+        self.send("other", "report", {**self.report, "result": "inconclusive"})
+        self.assertTrue(self.ledger.consensus(self.a)["voting_open"])
+        ref = self.send("producer", "report", self.report)
         with self.assertRaises(ProtocolError):
-            self.send("lab2", "review", review)
-        self.send("reviewer", "review", review)
+            self.vote("other", False)
         with self.assertRaises(ProtocolError):
-            self.send("author", "resolution", resolution)
-        self.assertAlmostEqual(self.ledger.reputation("lab", "chemistry", PROFILE.profile_id), .7)
-        self.send("resolver", "resolution", resolution)
-        self.assertAlmostEqual(self.ledger.reputation("lab", "chemistry", PROFILE.profile_id), .56)
-        self.assertAlmostEqual(self.ledger.reputation("user", "chemistry", PROFILE.profile_id), .60)
-        self.assertAlmostEqual(self.ledger.reputation("lab", "chemistry", "chemistry.measurement@1"), .7)
-        self.vote("lab", 10000, self.b)
-        self.vote("user", 0, self.b)
+            self.resolve(ref)
+        for n in ("lab2", "producer", "affiliate"):
+            with self.assertRaises(ProtocolError):
+                self.review(ref, n)
+        self.review(ref)
+        for n in ("author", "lab2", "producer", "curator"):
+            with self.assertRaises(ProtocolError):
+                self.resolve(ref, n)
+        self.assertAlmostEqual(self.ledger.reputation("lab"), .7)
+        self.resolve(ref)
+        with self.assertRaises(ProtocolError):
+            self.resolve(ref)
+        self.assertAlmostEqual(self.ledger.reputation("lab"), .56)
+        self.assertAlmostEqual(self.ledger.reputation("user"), .60)
+        self.vote("lab", True, self.b)
+        self.vote("user", False, self.b)
         self.assertAlmostEqual(self.ledger.consensus(self.a)["score"], 7/12)
         self.assertAlmostEqual(self.ledger.consensus(self.b)["score"], 14/29)
         restored = Ledger(self.registry)
         for event in self.ledger.events.values():
             restored.append(event)
-        for cid in (self.a, self.b):
-            self.assertEqual(restored.consensus(cid), self.ledger.consensus(cid))
+        for rid in (self.a, self.b):
+            self.assertEqual(restored.consensus(rid), self.ledger.consensus(rid))
+
+    def test_signature_sequence_and_ownership(self):
+        doc = load("examples/routes/lab-b.json")
+        signed = make_event(self.keys["user"], "user", 1, "route", doc)
+        doc["source"] = "changed"
+        with self.assertRaisesRegex(ProtocolError, "signature"):
+            self.ledger.append(signed)
+        eid = self.send("user", "route", doc)
+        doc["source"] = "changed again"
+        self.assertEqual(self.ledger.routes[eid]["source"], "changed")
+        with self.assertRaisesRegex(ProtocolError, "sequence"):
+            self.ledger.append(signed)
 
 
-class RouteClientTests(unittest.TestCase):
-    def test_ambiguous_files_rejected_before_network(self):
-        with TemporaryDirectory() as folder:
-            path = Path(folder, "route.json")
-            for raw in (b'{"a":1,"a":2}', b'{"a":{"b":0,"b":1}}', b'{"a":1.5}',
-                        b'{"a":NaN}', b'{"a":9223372036854775808}', b'[]', b'\xff'):
-                with self.subTest(raw=raw), self.assertRaises(ValueError):
-                    path.write_bytes(raw)
-                    run(parse(["publish", "unused.key", str(path)]), self.fail)
-
-    def test_route_identity_before_signing(self):
-        payload = route_claim(example())
-        cid = digest({"version": PROFILE_VERSION, "claim": payload})
-        response = {**payload, "claim_id": cid, "profile_id": PROFILE.profile_id,
-                    "wire_version": PROFILE_VERSION}
-        self.assertEqual(read_route(lambda _: response, cid), response)
-        for key in response:
-            with self.subTest(key=key), self.assertRaises(ProtocolError):
-                read_route(lambda _: {**response, key: "changed"}, cid)
-        with self.assertRaises(ProtocolError):
-            read_route(lambda _: {**response, "context": example("b")}, cid)
+class ClientTests(unittest.TestCase):
+    def test_wrong_document(self):
+        with self.assertRaisesRegex(ProtocolError, "ID mismatch"):
+            fetch(lambda _: load("examples/routes/lab-a.json"), "0"*64, ROUTE)
 
     def test_wrong_identity_sequence_or_receipt(self):
         with TemporaryDirectory() as folder:
@@ -142,7 +145,6 @@ class RouteClientTests(unittest.TestCase):
             def call(path, event=None):
                 if event is None:
                     return {**public, "last_sequence": 0}
-                self.assertEqual(path, "/v1/events")
                 return {"event_id": digest(event), "result_id": "0"*64}
 
             with self.assertRaisesRegex(ProtocolError, "unconfirmed submission"):

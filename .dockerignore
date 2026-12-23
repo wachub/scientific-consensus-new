@@ -2,7 +2,6 @@
 !requirements.txt
 !scp/
 !scp/*.py
-!scp/profiles/
-!scp/profiles/*.py
-!scp/profiles/manifests/
-!scp/profiles/manifests/*.json
+!scp/*.json
+!server/
+!server/*.py

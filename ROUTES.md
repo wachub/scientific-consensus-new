@@ -1,113 +1,125 @@
-# Publish and vote on synthesis routes
+# Optional collaboration server
 
-Every proposal asks one question.
+Work with the [offline files](FORMAT.md) first. The server records who
+submitted a document and maintains a separate assessment. It never edits
+the document. A publisher's verified signing key identifies the submitter.
+Attribution in the file remains a claim by that submitter.
 
-> Can an independent lab reproduce this route and meet the target specification?
+## Local trial
 
-Users may support both routes, oppose both or abstain. The score is the
-weighted share of support. It cannot establish chemical feasibility, safety
-or a probability of success.
-
-## Try it locally
-
-Start the [local service](README.md#run-it) and install the host dependencies
-with `python -m pip install -r requirements.txt`. Use a disposable instance for
-this example. The journal retains the signed events.
-
-The commands below simulate four users on one machine. In practice each user
-runs `keygen` privately, keeps the unencrypted .key file outside the repository
-and gives only the .pub file to the administrator. The administrator checks
-affiliation, assigns all accounts under common control to the same group and
-chooses the initial chemistry weight. A lab name alone grants no privileges.
+Use a fresh, disposable deployment with Docker Compose and Python 3.12.
+The following commands add persistent fictional records.
+For remote access follow the [HTTPS instructions](DEPLOYMENT.md#https-deployment).
 
 ```sh
+python -m pip install -r requirements.txt
+python scripts/init_env.py
+docker compose up -d --build --wait
 keys=$(mktemp -d)
-for name in lab-a lab-b institute independent; do
+for name in lab-a lab-b institute independent producer reviewer judge; do
   python -m scripts.routes keygen "$name" "$keys/$name.key" > "$keys/$name.pub"
 done
-
-# Administrator only
-python -m scripts.routes enroll "$keys/lab-a.pub" --group lab-a
-python -m scripts.routes enroll "$keys/lab-b.pub" --group lab-b
-python -m scripts.routes enroll "$keys/institute.pub" --group institute --prior-bps 7000
-python -m scripts.routes enroll "$keys/independent.pub" --group independent
-
-# Each lab publishes its own proposal
-python -m scripts.routes publish "$keys/lab-a.key" examples/routes/lab-a.json
-python -m scripts.routes publish "$keys/lab-b.key" examples/routes/lab-b.json
-python -m scripts.routes list --target example:product-P --specification example:product-P/spec-1
-
-# Use the first proposal's claim_id from the list
-read -r id
-python -m scripts.routes show "$id"
-python -m scripts.routes vote "$keys/institute.key" "$id" yes
-python -m scripts.routes vote "$keys/independent.key" "$id" no
-python -m scripts.routes show "$id"
-python -m scripts.routes weight institute
 ```
 
-For remote use set `SCP_API_URL` and `SCP_ACCESS_TOKEN` as described in
-[deployment](DEPLOYMENT.md). Only enrollment requires `SCP_ADMIN_TOKEN`.
-Votes are signed and visible to readers of the journal.
-
-## What the record means
-
-[Lab A](examples/routes/lab-a.json) identifies two inputs and one intermediate.
-[Lab B](examples/routes/lab-b.json) proposes a different path to the same
-product. Both examples use fictional references.
-
-- The JSON file is the claim context for `chemistry.synthesis-route@1`.
-  Use the same target ID and specification reference for alternatives.
-  Supply versioned source, specification and method references that reviewers
-  can retrieve independently. SCP never fetches or interprets these references.
-- Each ordered step links one or more named inputs to a fresh output.
-  Inputs come from starting materials or earlier steps. Every branch must
-  contribute to the target. The format tracks one principal output per step
-  and omits quantities, byproducts and inventory accounting.
-- The signer identifies the proposer. Identical claims share an ID. A revised
-  route or changed source gets a new ID and begins without votes.
-- `GET /v1/routes` accepts exact `target` and `specification` filters and
-  returns publication order. Pass `next_offset` as `offset` for the next page.
-  `GET /v1/claims/{claim_id}` returns the full route and tally. All writes use
-  the [existing signed events](WIRE_FORMAT.md).
-
-## How votes affect reliability
-
-A yes or no is a signed forecast of 10000 or 0 basis points. Each signer can
-vote once per route. The proposing group cannot vote. The raw counts are
-separate from weighted support. Accounts under common control share a weight
-capped at the strongest member's reputation. No votes gives a null score.
-
-The administrator can assign 4000 to 7000 basis points. The default is 5000.
-With independent weights of 0.70 for yes and 0.50 for no, support is 58.33%.
-Only resolved predictions count toward earned reputation for this profile.
-
-    weight = (4 × initial weight + correct votes) / (4 + resolved votes)
-
-If the route misses its specification, the two weights become 0.56 and 0.60
-after adjudication. Unresolved proposals use current weights. Resolved routes
-retain their pre-resolution score. The result appears separately as `outcome`.
-
-## Recording an external result
-
-The administrator can enroll separate signers with `--role evidence`,
-`--role curator` and `--role resolver`. Keep these roles outside the groups
-that proposed and voted on the route. The producer must be independent of
-the curator and resolver. Use the following commands with actual reviewed
-records, replacing the filenames and variables with the relevant values.
+In practice each participant creates their own key and gives the administrator
+only the public enrollment file. Keep unencrypted private keys outside the
+checkout. The administrator verifies affiliation and assigns all signers
+under common control to the same group. The admin token is required only
+for enrollment.
 
 ```sh
-python -m scripts.routes report producer.key "$id" report.pdf study-42 missed
-# eid is the report receipt's result_id. Inspect the report before reviewing.
-python -m scripts.routes review curator.key "$eid" accept
-python -m scripts.routes resolve resolver.key "$id" "$eid" missed
+for name in lab-a lab-b independent; do
+  python -m scripts.routes enroll "$keys/$name.pub" --group "$name"
+done
+python -m scripts.routes enroll "$keys/institute.pub" --group institute --prior-bps 7000
+python -m scripts.routes enroll "$keys/producer.pub" --group producer --role evidence
+python -m scripts.routes enroll "$keys/reviewer.pub" --group reviewer --role curator
+python -m scripts.routes enroll "$keys/judge.pub" --group judge --role resolver
 ```
 
-The producer supplies a shared lineage identifier for related reports.
-The command records a file digest and the declared result. The report stays
-with its custodian. The first empirical `met` or `missed` submission closes
-voting immediately, even if rejected later, because the result is visible.
-An `inconclusive` report leaves voting open. Only an accepted, matching
-result can be resolved. Conflicting accepted results block resolution.
-Reviewers remain responsible for the evidence and the registry operator
-remains responsible for identity and affiliation checks.
+## Publish and compare
+
+```sh
+rid=$(python -m scp check examples/routes/lab-a.json)
+python -m scripts.routes publish "$keys/lab-a.key" examples/routes/lab-a.json
+python -m scripts.routes publish "$keys/lab-b.key" examples/routes/lab-b.json
+python -m scripts.routes list --target example:product-P
+python -m scripts.routes export "$rid" > "$keys/download.json"
+python -m scp check "$keys/download.json"
+```
+
+The downloaded file has the same ID. Identical documents can be published
+only once. To submit a revision include the earlier ID in `revises`.
+Votes remain attached to the original ID.
+
+## Vote and assess
+
+The ballot asks whether an independent laboratory can reproduce the route
+and meet its stated specification. Each signer may cast one public yes/no
+vote per route. The proposing group is excluded. Use repeated `--cite`
+options for reports relied upon. Groups linked by common control, cited
+report producers, shared roots or identical artifact hashes are combined.
+Each group's reputation-weighted mean vote receives the weight of its
+strongest member. No votes yields a null score.
+
+```sh
+python -m scripts.routes vote "$keys/institute.key" "$rid" yes
+python -m scripts.routes vote "$keys/independent.key" "$rid" no
+python -m scripts.routes show "$rid"
+```
+
+At the default 5000 basis points versus 7000 for the institute, support is
+58.33%. This measures opinion, not the probability of success. Initial
+weights range from 4000 to 7000 basis points. A name alone carries no weight.
+
+## Record independent evidence
+
+```sh
+ref=$(python -m scp check examples/reports/lab-c.json --route "$keys/download.json" --artifact examples/reports/record.txt)
+python -m scripts.routes report "$keys/producer.key" examples/reports/lab-c.json
+python -m scripts.routes export-report "$ref" > "$keys/report.json"
+python -m scp check "$keys/report.json" --route "$keys/download.json" --artifact examples/reports/record.txt
+python -m scripts.routes review "$keys/reviewer.key" "$ref" accept
+python -m scripts.routes resolve "$keys/judge.key" "$rid" "$ref" missed
+python -m scripts.routes weight independent
+python -m scripts.routes show "$rid"
+```
+
+Reviewers must check the artifact and its provenance externally. The first
+decisive empirical report freezes voting and its score even if later rejected,
+because the result has been disclosed. Inconclusive reports leave voting open.
+A resolution requires a matching accepted empirical report and no conflicting
+accepted empirical results. The proposing, voting, producing, reviewing and
+resolving groups must be independent for the selected report.
+
+Only a resolution changes voter reputation. The service uses
+`(4 × initial weight + correct votes) / (4 + resolved votes)`.
+Here the institute drops to 0.56 and the independent rises to 0.60. This
+rule is a policy choice. The service preserves subsequent evidence, including
+disagreement, without rescoring a resolved ballot.
+
+## HTTP interface
+
+- `GET /v1/routes` returns summaries in publication order. Filter by exact
+  `target` or `specification`, and paginate with `offset`, `limit` and
+  the returned `next_offset`.
+- `GET /v1/routes/{id}` and `GET /v1/reports/{id}` return standalone documents.
+  `GET /v1/routes/{id}/assessment` returns the tally, reporter IDs, reviews and resolution.
+- `POST /v1/agents` registers a public key. `GET /v1/agents/{signer}` and
+  `GET /v1/agents/{signer}/reputation` expose enrollment, sequence and weight.
+- `POST /v1/events` accepts a signed envelope. `GET /v1/events` returns a
+  journal page using `after` and `limit`.
+
+The signer signs the [canonical encoding](FORMAT.md#encoding-and-identity)
+of the object with fields `version` (`scp-event-1`), `signer`, `seq` (positive
+integer starting at one), `kind` and `payload`. Use JSON integers and literal
+booleans for event metadata. Add the Ed25519 signature as lowercase hex in
+`signature`. The signed event ID hashes the entire envelope. A route or
+report receipt also returns the independent document ID in `result_id`.
+
+| Kind | Payload |
+|---|---|
+| route, report | Entire unmodified document |
+| vote | `route_id`, boolean `yes`, array of `report_ids` |
+| review | `report_id`, boolean `accept` |
+| resolution | `route_id`, `report_id`, `result` equal to met or missed |

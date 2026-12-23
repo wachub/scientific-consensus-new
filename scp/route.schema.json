@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SCP chemical route v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "author", "source", "target", "specification", "product", "materials", "starting_materials", "steps"],
+  "properties": {
+    "format": {"const": "scp-route-1"},
+    "author": {"$ref": "#/$defs/text"},
+    "source": {"$ref": "#/$defs/text"},
+    "revises": {"$ref": "#/$defs/hash"},
+    "target": {"$ref": "#/$defs/id"},
+    "specification": {"$ref": "#/$defs/text", "maxLength": 256},
+    "product": {"$ref": "#/$defs/id"},
+    "materials": {
+      "type": "object", "minProperties": 1, "maxProperties": 512,
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"$ref": "#/$defs/material"}
+    },
+    "starting_materials": {"$ref": "#/$defs/instances"},
+    "steps": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/step"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
+    "hash": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^\\S(?:[^\\u0000-\\u001f]*\\S)?$"},
+    "labels": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1, "maxItems": 64, "uniqueItems": true},
+    "material": {
+      "type": "object", "required": ["name"], "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "identifiers": {"$ref": "#/$defs/labels"},
+        "form": {"$ref": "#/$defs/text"},
+        "grade": {"$ref": "#/$defs/text"},
+        "composition": {"$ref": "#/$defs/text"},
+        "purity": {"$ref": "#/$defs/text"}
+      }
+    },
+    "instances": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/instance"}},
+    "instance": {
+      "type": "object", "required": ["id", "material"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "material": {"$ref": "#/$defs/id"},
+        "batch": {"$ref": "#/$defs/text"},
+        "source": {"$ref": "#/$defs/text"},
+        "quantity": {
+          "type": "object", "required": ["value", "unit"], "additionalProperties": false,
+          "properties": {
+            "value": {"type": "string", "maxLength": 64, "pattern": "^(?:[1-9][0-9]*(?:[.][0-9]+)?|0[.]0*[1-9][0-9]*)$"},
+            "unit": {"$ref": "#/$defs/text", "maxLength": 64}
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object", "required": ["id", "inputs", "outputs", "method"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "inputs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "maxItems": 256, "uniqueItems": true},
+        "outputs": {"$ref": "#/$defs/instances"},
+        "method": {"$ref": "#/$defs/text"},
+        "method_ref": {"$ref": "#/$defs/text"},
+        "method_sha256": {"$ref": "#/$defs/hash"},
+        "conditions": {"$ref": "#/$defs/labels"},
+        "equipment": {"$ref": "#/$defs/labels"},
+        "references": {"$ref": "#/$defs/labels"}
+      },
+      "dependentRequired": {"method_sha256": ["method_ref"]}
+    }
+  }
+}

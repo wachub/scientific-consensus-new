@@ -1,6 +1,5 @@
 """Publish, inspect and vote on synthesis routes using a local signing key."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,9 +7,9 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from scp.graph import identifier
-from scp.profiles.synthesis import OUTCOMES, PROFILE, route_claim
-from scp.wire import HEX64, PROFILE_VERSION, digest, event_id, make_event, parse_object, require
+from scp import REPORT, ROUTE, digest, load, validate
+from scp.codec import HEX64, parse_object, require
+from server.core import identifier, make_event
 from scripts.client_auth import api_client
 
 
@@ -30,22 +29,20 @@ def parse(argv):
     listing.add_argument("--specification")
     listing.add_argument("--offset", type=int, default=0)
     commands.add_parser("weight").add_argument("signer")
-    commands.add_parser("show").add_argument("claim_id")
+    for name in ("show", "export", "export-report"):
+        commands.add_parser(name).add_argument("document_id")
     for name in ("publish", "vote", "report", "review", "resolve"):
         cmd = commands.add_parser(name)
         cmd.add_argument("key", type=Path)
-        if name == "publish":
-            cmd.add_argument("route", type=Path)
-        if name in ("vote", "report", "resolve"):
-            cmd.add_argument("claim_id")
+        if name in ("publish", "report"):
+            cmd.add_argument("file", type=Path)
+        if name in ("vote", "resolve"):
+            cmd.add_argument("route_id")
         if name in ("review", "resolve"):
-            cmd.add_argument("evidence_id")
+            cmd.add_argument("report_id")
         if name == "vote":
             cmd.add_argument("vote", choices=["yes", "no"])
-        if name == "report":
-            cmd.add_argument("artifact", type=Path)
-            cmd.add_argument("lineage_root")
-            cmd.add_argument("result", choices=tuple(OUTCOMES))
+            cmd.add_argument("--cite", action="append", default=[])
         if name == "review":
             cmd.add_argument("decision", choices=["accept", "reject"])
         if name == "resolve":
@@ -53,17 +50,11 @@ def parse(argv):
     return parser.parse_args(argv)
 
 
-def read_route(call, cid):
-    require(HEX64.fullmatch(cid), "invalid claim ID")
-    claim = call("/v1/claims/" + cid)
-    require(type(claim) is dict and claim.get("claim_id") == cid and
-            claim.get("wire_version") == PROFILE_VERSION and
-            claim.get("profile_id") == PROFILE.profile_id, "unexpected route identity")
-    expected = route_claim(claim.get("context"))
-    require(all(claim.get(k) == v for k, v in expected.items()) and
-            digest({"version": PROFILE_VERSION, "claim": expected}) == cid,
-            "route does not match the requested claim")
-    return claim
+def fetch(call, key, kind):
+    require(HEX64.fullmatch(key), "invalid document ID")
+    doc = call(("/v1/routes/" if kind == ROUTE else "/v1/reports/") + key)
+    require(validate(doc, expected=kind) == key, "document ID mismatch")
+    return doc
 
 
 def submit(call, path, kind, payload):
@@ -76,10 +67,10 @@ def submit(call, path, kind, payload):
             "signer or signing key mismatch")
     seq = agent["last_sequence"]
     require(type(seq) is int and 0 <= seq < 2**63 - 1, "invalid signer sequence")
-    event = make_event(key, signer, seq + 1, kind, payload, version=PROFILE_VERSION)
+    event = make_event(key, signer, seq + 1, kind, payload)
     receipt = call("/v1/events", event)
-    eid = event_id(event)
-    result = digest({"version": PROFILE_VERSION, "claim": payload}) if kind == "claim" else eid
+    eid = digest(event)
+    result = digest(payload) if kind in ("route", "report") else eid
     require(type(receipt) is dict and receipt.get("event_id") == eid and receipt.get("result_id") == result,
             "unconfirmed submission, check the journal before retrying")
     return receipt
@@ -100,38 +91,35 @@ def run(args, call=None):
         public = parse_object(args.public.read_bytes())
         require(set(public) == {"signer", "public_key"}, "expected public enrollment file")
         return call("/v1/agents", {**public, "control_group": args.group, "roles": args.role,
-                                   "prior_bps": {PROFILE.domain: args.prior_bps}}, admin=True)
+                                   "prior_bps": args.prior_bps}, admin=True)
     if op == "list":
         params = {k: v for k, v in vars(args).items() if k != "command" and v is not None}
         return call("/v1/routes?" + urlencode(params))
     if op == "weight":
-        return call("/v1/agents/" + identifier(args.signer) + "/reputation?" +
-                    urlencode({"domain": PROFILE.domain, "profile": PROFILE.profile_id}))
-    if hasattr(args, "evidence_id"):
-        require(HEX64.fullmatch(args.evidence_id), "invalid evidence ID")
-    if hasattr(args, "claim_id"):
-        claim = read_route(call, args.claim_id)
-        if op == "show":
-            return claim
-
+        return call("/v1/agents/" + identifier(args.signer) + "/reputation")
+    if op in ("export", "export-report"):
+        return fetch(call, args.document_id, ROUTE if op == "export" else REPORT)
+    if op == "show":
+        require(HEX64.fullmatch(args.document_id), "invalid route ID")
+        return call("/v1/routes/" + args.document_id + "/assessment")
     if op == "publish":
-        kind, payload = "claim", route_claim(parse_object(args.route.read_bytes()))
-    elif op == "vote":
-        kind, payload = "forecast", {"claim_id": args.claim_id, "evidence_ids": [],
-                                     "p_bps": 10000 if args.vote == "yes" else 0}
+        kind, payload = "route", load(args.file, expected=ROUTE)
     elif op == "report":
-        with args.artifact.open("rb") as f:
-            artifact = hashlib.file_digest(f, "sha256").hexdigest()
-        outcome = OUTCOMES[args.result]
-        kind, payload = "evidence", {"claim_id": args.claim_id, "kind": "empirical",
-            "artifact_sha256": artifact, "roots": [args.lineage_root], "outcome": outcome,
-            "observation": {"context_sha256": digest(claim["context"]), "result": args.result}}
+        kind, payload = "report", load(args.file, expected=REPORT)
+        fetch(call, payload["route_id"], ROUTE)
+    elif op == "vote":
+        fetch(call, args.route_id, ROUTE)
+        kind, payload = "vote", {"route_id": args.route_id, "yes": args.vote == "yes",
+                                 "report_ids": args.cite}
     elif op == "review":
-        kind, payload = "review", {"evidence_id": args.evidence_id, "accept": args.decision == "accept"}
+        fetch(call, args.report_id, REPORT)
+        kind, payload = "review", {"report_id": args.report_id, "accept": args.decision == "accept"}
     elif op == "resolve":
-        kind, payload = "resolution", {"claim_id": args.claim_id, "evidence_id": args.evidence_id,
-                                       "outcome": args.result == "met"}
-
+        report = fetch(call, args.report_id, REPORT)
+        require(report["route_id"] == args.route_id and report["result"] == args.result,
+                "report does not match resolution")
+        kind, payload = "resolution", {"route_id": args.route_id, "report_id": args.report_id,
+                                       "result": args.result}
     else:
         raise ValueError("unsupported route command")
     return submit(call, args.key, kind, payload)

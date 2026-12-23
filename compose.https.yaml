@@ -5,7 +5,7 @@ services:
     ports: !reset []
     environment:
       SCP_ACCESS_TOKEN: ${SCP_ACCESS_TOKEN:?Run python scripts/init_env.py --add-access-token}
-    command: ["uvicorn", "scp.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--limit-concurrency", "32", "--timeout-keep-alive", "5", "--no-proxy-headers", "--no-access-log"]
+    command: ["uvicorn", "server.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--limit-concurrency", "32", "--timeout-keep-alive", "5", "--no-proxy-headers", "--no-access-log"]
   proxy:
     # Official Nginx stable release series; pull regularly for patched images.
     image: nginx:1.30-alpine

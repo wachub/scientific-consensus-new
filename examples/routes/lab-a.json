@@ -1,11 +1,32 @@
 {
-  "profile": "chemistry.synthesis-route@1",
+  "format": "scp-route-1",
+  "author": "Example laboratory A",
+  "source": "urn:example:a:proposal:7",
   "target": "example:product-P",
-  "specification": "example:product-P/spec-1",
-  "source": "example:lab-a/route-7/v1",
-  "starting_materials": ["example:A", "example:B"],
+  "specification": "White fraction, at least 99% by mass under example assay A1",
+  "product": "final",
+  "materials": {
+    "feed": {"name": "Mixed mineral sample", "composition": "Fictional mixture M"},
+    "fraction": {"name": "Selected fraction", "form": "powder"},
+    "remainder": {"name": "Other fraction"},
+    "example:product-P": {"name": "Reference powder P", "grade": "Example grade 1"}
+  },
+  "starting_materials": [
+    {"id": "feed-1", "material": "feed", "batch": "A-17", "quantity": {"value": "12.50", "unit": "g"}}
+  ],
   "steps": [
-    {"inputs": ["example:A"], "method_ref": "example:lab-a/m1", "output": "intermediate-I"},
-    {"inputs": ["intermediate-I", "example:B"], "method_ref": "example:lab-a/m2", "output": "example:product-P"}
+    {
+      "id": "separate",
+      "inputs": ["feed-1"],
+      "method": "Separate the two fractions according to the referenced record.",
+      "method_ref": "urn:example:a:separation:2",
+      "outputs": [{"id": "part-1", "material": "fraction"}, {"id": "rest", "material": "remainder"}]
+    },
+    {
+      "id": "finish",
+      "inputs": ["part-1"],
+      "method": "Refine the selected fraction.",
+      "outputs": [{"id": "final", "material": "example:product-P"}]
+    }
   ]
 }

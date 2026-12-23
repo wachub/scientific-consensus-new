@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scp-chemistry"
+version = "1.0.0"
+description = "Portable chemical route and evidence documents"
+requires-python = ">=3.11"
+dependencies = ["jsonschema>=4.18,<5"]
+
+[project.scripts]
+scp-chem = "scp.__main__:main"
+
+[tool.setuptools]
+packages = ["scp"]
+
+[tool.setuptools.package-data]
+scp = ["*.schema.json"]

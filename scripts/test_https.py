@@ -35,21 +35,21 @@ def main():
             # The cheap unauthenticated requests must be rate-limited at the
             # proxy, not parsed/processed by the backend.
             with ThreadPoolExecutor(max_workers=12) as pool:
-                codes=list(pool.map(lambda _:client.get(base+"/v1/profiles").status_code,range(100)))
+                codes=list(pool.map(lambda _:client.get(base+"/v1/routes").status_code,range(100)))
             assert 429 in codes, codes
             assert set(codes)<={401,429}, codes
             print("Nginx request limit returned HTTP 429.")
             return
         assert client.get(base+"/health/ready").status_code==404
-        for path in ("/v1/routes","/v1/profiles","/v1/events","/v1/units","/openapi.json"):
+        for path in ("/v1/routes","/v1/routes/example","/v1/events","/v1/reports/example","/openapi.json"):
             r=client.get(base+path)
             assert r.status_code==401
             assert r.headers["WWW-Authenticate"]=="Bearer"
             assert r.headers["Cache-Control"]=="no-store"
             assert r.headers["X-Content-Type-Options"]=="nosniff"
-        assert client.get(base+"/v1/profiles",headers={"Authorization":"Bearer invalid"}).status_code==401
-        assert client.get(base+"/v1/profiles",headers=member).status_code==200
-        assert client.get(base+"/v1/profiles",headers=admin).status_code==200
+        assert client.get(base+"/v1/routes",headers={"Authorization":"Bearer invalid"}).status_code==401
+        assert client.get(base+"/v1/routes",headers=member).status_code==200
+        assert client.get(base+"/v1/routes",headers=admin).status_code==200
         assert client.post(base+"/v1/agents",json={"signer":"not-an-admin"},headers=member).status_code==403
         assert client.post(base+"/v1/events",content=b"x"*65537,
                            headers={**member,"Content-Type":"application/json"}).status_code==413
@@ -63,7 +63,7 @@ def main():
         raise AssertionError("untrusted demo certificate was unexpectedly accepted")
     # The TLS port may send an HTTP error for plaintext but must never serve data.
     try:
-        response=httpx.get(base.replace("https://","http://")+"/v1/profiles",
+        response=httpx.get(base.replace("https://","http://")+"/v1/routes",
                            trust_env=False,timeout=5)
         assert response.status_code in (400,426)
     except httpx.TransportError:
