@@ -1,0 +1,152 @@
+{
+  "version": "scp-plan-1",
+  "unit_registry": "8a7182a98c9b61c3a4b0df80110a5fd179c69ca68911a32459558fa5816546b0",
+  "resources": {
+    "stock": {
+      "unit": "count",
+      "initial": {
+        "lower": "6",
+        "upper": "8",
+        "unit": "count"
+      },
+      "capacity": {
+        "value": "10",
+        "unit": "count"
+      }
+    },
+    "intermediate": {
+      "unit": "count",
+      "initial": {
+        "lower": "0",
+        "upper": "0",
+        "unit": "count"
+      },
+      "capacity": {
+        "value": "5",
+        "unit": "count"
+      }
+    },
+    "output": {
+      "unit": "count",
+      "initial": {
+        "lower": "0",
+        "upper": "0",
+        "unit": "count"
+      },
+      "capacity": {
+        "value": "5",
+        "unit": "count"
+      }
+    }
+  },
+  "facts": {
+    "checked": null,
+    "finished": false
+  },
+  "steps": [
+    {
+      "id": "check",
+      "depends_on": [],
+      "requires": {},
+      "consumes": {},
+      "produces": {},
+      "require_facts": {},
+      "set_facts": {
+        "checked": true
+      },
+      "claim_refs": []
+    },
+    {
+      "id": "allocate",
+      "depends_on": [
+        "check"
+      ],
+      "requires": {
+        "stock": {
+          "value": "4",
+          "unit": "count"
+        }
+      },
+      "consumes": {
+        "stock": {
+          "lower": "4",
+          "upper": "4",
+          "unit": "count"
+        }
+      },
+      "produces": {
+        "intermediate": {
+          "lower": "4",
+          "upper": "4",
+          "unit": "count"
+        }
+      },
+      "require_facts": {
+        "checked": true
+      },
+      "set_facts": {},
+      "claim_refs": []
+    },
+    {
+      "id": "transfer",
+      "depends_on": [
+        "allocate"
+      ],
+      "requires": {},
+      "consumes": {
+        "intermediate": {
+          "lower": "3",
+          "upper": "3",
+          "unit": "count"
+        }
+      },
+      "produces": {
+        "output": {
+          "lower": "3",
+          "upper": "3",
+          "unit": "count"
+        }
+      },
+      "require_facts": {
+        "checked": true
+      },
+      "set_facts": {
+        "finished": true
+      },
+      "claim_refs": []
+    }
+  ],
+  "order": [
+    "check",
+    "allocate",
+    "transfer"
+  ],
+  "invariants": {
+    "stock": {
+      "lower": "1",
+      "upper": "10",
+      "unit": "count"
+    }
+  },
+  "fact_invariants": {},
+  "conservation": [
+    {
+      "id": "tokens",
+      "resources": [
+        "stock",
+        "intermediate",
+        "output"
+      ]
+    }
+  ],
+  "goals": {
+    "output": {
+      "lower": "3",
+      "upper": "5",
+      "unit": "count"
+    }
+  },
+  "fact_goals": {
+    "finished": true
+  }
+}

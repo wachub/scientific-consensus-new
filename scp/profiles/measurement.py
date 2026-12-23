@@ -47,6 +47,9 @@ class MeasurementProfile:
     subject_kind: str | None = None
     discipline_fields: tuple[str,...] = ()
 
+    def parse_number(self, value):
+        return number(value)
+
     def validate_claim(self, context):
         fields(context,"profile subject observable acceptance conditions discipline")
         require(context["profile"]==self.profile_id,"profile ID mismatch")
@@ -61,7 +64,7 @@ class MeasurementProfile:
         acceptance=context["acceptance"]
         fields(acceptance,"op target")
         require(acceptance["op"] in ("ge","gt","le","lt"),"unsupported threshold operator")
-        number(acceptance["target"])
+        self.parse_number(acceptance["target"])
         require(type(context["conditions"]) is dict,"conditions must be a JSON object")
         discipline=context["discipline"]
         require(type(discipline) is dict and set(discipline)==set(self.discipline_fields),

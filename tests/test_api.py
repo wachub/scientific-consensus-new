@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from scp.api import create_app
 from scp.core import ProtocolError
 from scp.profiles import default_profiles
+from scp.plans import verify_plan
+from scp.plan_examples import synthetic_plan, quantity
+from scp.quantities import DEFAULT_UNITS
 from scp.store import Conflict, Capacity, Missing, StorageIntegrityError
 
 TOKEN = "test-only-" + "a"*40
@@ -31,6 +34,9 @@ class ContractStub:
             raise self.error
         self.payloads.append(event)
         return {"created": len(self.payloads) == 1, "event_id": "e", "result_id": "r", "position": 1}
+
+    def check_plan(self, payload):
+        return verify_plan(payload)
 
     def claim(self, _):
         raise Missing("unknown claim")
@@ -89,6 +95,22 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(response.json()["wire_version"],"scp-0.2")
         self.assertEqual({p["domain"] for p in response.json()["profiles"]},
                          {"measurement","chemistry","biology","experimental_physics"})
+
+    def test_foundation_endpoints(self):
+        units=self.client.get("/v1/units").json()
+        self.assertEqual(units["registry_id"],DEFAULT_UNITS.registry_id)
+        self.assertGreater(len(units["units"]),20)
+        plan=synthetic_plan()
+        valid=self.client.post("/v1/plans/check",json=plan)
+        self.assertEqual(valid.status_code,200,valid.text)
+        self.assertEqual(valid.json()["status"],"CONDITIONAL_VALID")
+        plan["steps"][1]["requires"]["stock"]=quantity("100")
+        invalid=self.client.post("/v1/plans/check",json=plan)
+        self.assertEqual(invalid.status_code,422,invalid.text)
+        self.assertEqual(invalid.json()["code"],"PRECONDITION_UNPROVED")
+        self.assertEqual(invalid.json()["step"],"allocate")
+        schema=self.client.get("/openapi.json").json()
+        self.assertIn("requestBody",schema["paths"]["/v1/plans/check"]["post"])
 
     def test_health_pagination_docs(self):
         self.assertEqual(self.client.get("/health/ready").json(),{"status":"ready","schema_version":1})

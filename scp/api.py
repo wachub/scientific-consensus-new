@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .core import ProtocolError, PROFILE_VERSION
+from .quantities import DEFAULT_UNITS
+from .plans import PLAN_VERSION, PlanViolation
 from .store import (Capacity, Conflict, MAX_ENVELOPE_BYTES, MAX_SEQUENCE,
                     Missing, PostgresStore, StorageIntegrityError)
 
@@ -82,7 +84,7 @@ def create_app(store=None, admin_token=None):
     token = admin_token if admin_token is not None else os.environ["SCP_ADMIN_TOKEN"]
     if len(token.encode("utf-8")) < 32:
         raise RuntimeError("SCP_ADMIN_TOKEN must be at least 32 bytes")
-    app = FastAPI(title="Scientific Consensus Protocol", version="0.3.0")
+    app = FastAPI(title="Scientific Consensus Protocol", version="0.4.0")
 
     def admin(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
         if credentials is None or not secrets.compare_digest(
@@ -93,6 +95,8 @@ def create_app(store=None, admin_token=None):
 
     @app.exception_handler(ProtocolError)
     async def invalid(_, exc):
+        if isinstance(exc, PlanViolation):
+            return JSONResponse(status_code=422,content=exc.as_json())
         code = 409 if isinstance(exc, Conflict) else 507 if isinstance(exc, Capacity) else 422
         return JSONResponse(status_code=code, content={"detail": str(exc)})
 
@@ -131,6 +135,20 @@ def create_app(store=None, admin_token=None):
     @app.get("/v1/profiles")
     def profiles():
         return {"wire_version": PROFILE_VERSION, "profiles": store.profiles.describe()}
+
+    @app.get("/v1/units")
+    def units():
+        return {"registry_id":DEFAULT_UNITS.registry_id,**DEFAULT_UNITS.manifest()}
+
+    @app.post("/v1/plans/check",
+              openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":{
+                  "type":"object","required":["version","unit_registry","resources","facts","steps","order","invariants","fact_invariants","conservation","goals","fact_goals"],
+                  "properties":{"version":{"type":"string","enum":[PLAN_VERSION]},"unit_registry":{"type":"string"},
+                               "resources":{"type":"object"},"facts":{"type":"object"},"steps":{"type":"array","items":{"type":"object"}},
+                               "order":{"type":"array","items":{"type":"string"}},"invariants":{"type":"object"},"fact_invariants":{"type":"object"},
+                               "conservation":{"type":"array","items":{"type":"object"}},"goals":{"type":"object"},"fact_goals":{"type":"object"}}}}}}})
+    def check_plan(payload=Depends(json_body)):
+        return store.check_plan(payload)
 
     @app.get("/v1/agents/{signer}")
     def agent(signer: str):

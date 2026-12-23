@@ -42,3 +42,11 @@ Results of the new CI run will be recorded separately from the earlier v0.2 veri
 - After container recreation with the existing volume, all four synthetic claims were retrieved with their expected profile identity and replicated-support status.
 - A custom categorical profile passed the extension tests without changes to the ledger. Missing historical profiles fail closed.
 - These are implementation and persistence checks, not validation of any real scientific claim or physical procedure.
+
+
+## Service v0.4.0 local verification
+
+- 49 tests passed locally; seven PostgreSQL integration tests were skipped because no `SCP_TEST_DATABASE_URL` was configured.
+- New tests cover exact quantity conversion and incompatible units, registry extension and content identity, rational bounds, deterministic graph scheduling and cycle rejection, conservative interval resources, Boolean/unknown facts, capacity and conservation checks, goals, invariants, non-mutation of input models, and conditional claim references.
+- New profile tests check cross-unit observations and registry binding while preserving `@1` behavior. A new API transport test exercises the unit manifest and structured plan rejection.
+- CI is configured to check both profile versions across the three disciplines and validate the linked plan report before and after Docker container recreation, using real PostgreSQL.

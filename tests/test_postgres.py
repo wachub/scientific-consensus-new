@@ -16,6 +16,8 @@ from scp.api import create_app
 from scp.core import digest, make_event, VERSION, PROFILE_VERSION
 from scp.profiles import ProfileRegistry
 from scp.profiles.examples import synthetic_claim, synthetic_observation
+from scp.plan_examples import synthetic_plan
+from scp.wire import digest as wire_digest
 from scp.store import PostgresStore
 
 ADMIN_DSN = os.getenv("SCP_TEST_DATABASE_URL")
@@ -186,6 +188,24 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.client.get("/v1/claims/"+legacy).json()["wire_version"],VERSION)
         with TestClient(create_app(PostgresStore(self.app_dsn,profiles=ProfileRegistry(())),TOKEN)) as incompatible:
             self.assertEqual(incompatible.get("/v1/claims/"+legacy).status_code,503)
+
+    def test_read_only_plan_check_assumption_snapshot(self):
+        a,_=self.register("planclaim")
+        cid,_=self.propose(a,"plan assumption")
+        unknown="a"*64
+        plan=synthetic_plan([cid,unknown])
+        response=self.client.post("/v1/plans/check",json=plan)
+        self.assertEqual(response.status_code,200,response.text)
+        report=response.json()
+        self.assertEqual(report["status"],"CONDITIONAL_VALID")
+        self.assertEqual(report["physical_feasibility"],"NOT_VERIFIED")
+        assessments={item["claim_id"]:item["status"] for item in report["claim_assessments"]}
+        self.assertEqual(assessments,{cid:"UNASSESSED",unknown:"UNKNOWN_CLAIM"})
+        self.assertGreater(report["journal_position"],0)
+        self.assertEqual(report["report_id"],wire_digest({k:v for k,v in report.items() if k!="report_id"}))
+        self.assertEqual(self.client.get("/v1/agents/"+a).json()["last_sequence"],1)
+        with TestClient(create_app(PostgresStore(self.app_dsn),TOKEN)) as restarted:
+            self.assertEqual(restarted.post("/v1/plans/check",json=plan).json(),report)
 
     def test_pagination_malformed_json_and_permissions(self):
         a,_ = self.register("page")

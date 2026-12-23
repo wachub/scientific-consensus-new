@@ -31,3 +31,8 @@ The service accepts both `scp-0.1` and `scp-0.2`. Envelope fields, canonical byt
 - Forecast, review and resolution payloads remain unchanged. Inconclusive evidence does not, by itself, support or oppose a claim and is never admissible as a binary resolution basis. Correlated empirical records, including inconclusive ones, still form lineage/control-group components.
 - Profile-specific earned credit is separate from legacy domain scores and from other profile IDs. Domain-level bounded institutional priors are reused. Claim responses expose `wire_version` and `profile_id`; the reputation endpoint accepts an optional profile selector.
 - Profile registry details and typed context/observation examples are defined in [SCIENTIFIC_PROFILES.md](SCIENTIFIC_PROFILES.md). Unknown profile IDs fail closed. Historical v0.1 records are never reinterpreted as profiled records, even if their arbitrary context happens to contain a profile field.
+
+
+### Unit-aware profile extension (service v0.4)
+
+The existing wire versions remain unchanged. The new measurement profile IDs ending in `@2` add a mandatory `context.unit_registry` field whose value is the SHA-256 of the explicit unit manifest. The profile interprets thresholds and measurement bounds as bounded exact decimal/rational strings, checks unit dimensions and performs exact linear conversion before deciding an evidence outcome. Old `@1` profiles preserve their exact string unit-equality semantics. See [FOUNDATIONS.md](FOUNDATIONS.md). A conditional resource/fact plan report is not an SCP event and does not change or extend the signed event envelope.

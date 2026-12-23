@@ -1,6 +1,6 @@
 # Extending SCP across the natural sciences
 
-**SCP service v0.3.0; optional profiled wire format `scp-0.2`.**
+**SCP service v0.4.0; optional profiled wire format `scp-0.2`.**
 
 The ledger is a common substrate, not a chemistry engine. Scientific domains are trusted, versioned validation adapters; the same identity, event ordering, signature verification, evidence independence, transaction, reputation and consensus mechanisms serve every discipline.
 
@@ -45,6 +45,8 @@ All four profiles implement a scalar threshold proposition: a specified observab
 
 These narrow examples validate reference fields and numerical consistency, not chemical identity, biological taxonomy, apparatus calibration, or scientific correctness. A profile can be qualitative or use another scientific representation; the consensus core is not tied to scalar measurements.
 
+Service v0.4 adds `@2` versions of these four measurement profiles using a content-addressed linear unit registry. They retain the same subject/observable/acceptance metadata plus `context.unit_registry`, and can compare compatible observation units through exact rational conversion. Legacy `@1` profiles and reputation remain distinct. See [shared scientific foundations](FOUNDATIONS.md).
+
 ## Shared claim context
 
 A concrete synthetic chemistry claim payload:
@@ -67,7 +69,7 @@ A concrete synthetic chemistry claim payload:
 }
 ```
 
-The same common fields serve a biological observable or a physics instrument reading; the discipline-specific metadata changes. Identifiers and unit labels are opaque strings compared exactly; automatic unit conversion and ontology validation are not implemented. Exact bounded decimal **strings**, not binary floating-point numbers, describe quantities. `conditions` is canonically hashed as part of the context; publishing a new condition, method, threshold, subject or profile creates a distinct proposition. The data does not prove that conditions were physically maintained.
+The same common fields serve a biological observable or a physics instrument reading; the discipline-specific metadata changes. In @1, identifiers and unit labels are opaque strings compared exactly. The @2 extension converts explicitly registered compatible linear units; ontology validation remains out of scope. Exact bounded decimal **strings**, not binary floating-point numbers, describe quantities. `conditions` is canonically hashed as part of the context; publishing a new condition, method, threshold, subject or profile creates a distinct proposition. The data does not prove that conditions were physically maintained.
 
 ## Shared observation and three-way evidence
 
@@ -150,4 +152,4 @@ Query a typed agent reputation with `GET /v1/agents/{signer}/reputation?domain=c
 
 ## Future extensions
 
-A planner/verifier for a particular field can consume typed claims and attach new profile-specific evidence or certificate objects. A generic state-transition/certificate interface for actions, resources, invariants, and dependency graphs could support a chemical synthesis planner, biological experimental constraints or experimental apparatus design. Keep solvers and external measurements separate from consensus, and treat proof of modeled constraints as different from empirical feasibility. These are interface directions, not implemented planners or verified physical experiments.
+A planner/verifier for a particular field can consume typed claims and attach new profile-specific evidence or certificate objects. The domain-neutral resource/fact certificate checker in [FOUNDATIONS.md](FOUNDATIONS.md) provides a first finite serial witness interface; richer state-transition certificates and planners could support a chemical synthesis planner, biological experimental constraints or experimental apparatus design. Keep solvers and external measurements separate from consensus, and treat proof of modeled constraints as different from empirical feasibility. These are interface directions, not implemented planners or verified physical experiments.

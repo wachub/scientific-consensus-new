@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scp.core import digest, make_event, VERSION, PROFILE_VERSION
 from scp.profiles.examples import EXAMPLES, synthetic_claim, synthetic_observation
+from scp.quantities import DEFAULT_UNITS, exact, render
 
 
 def main():
@@ -64,7 +65,14 @@ def main():
         evidence={"claim_id":cid,"kind":"empirical","outcome":"support",
                   "artifact_sha256":digest({"simulated":signers[lab]}),"roots":["synthetic-"+signers[lab]]}
         if args.profile:
-            evidence["observation"]=synthetic_observation(claim["context"])
+            observation=synthetic_observation(claim["context"])
+            if args.profile.endswith("@2") and observation["unit"] in ("g","V"):
+                source=observation["unit"]
+                target={"g":"mg","V":"mV"}[source]
+                for field in ("value","lower","upper"):
+                    observation[field]=render(DEFAULT_UNITS.convert_value(exact(observation[field]),source,target))
+                observation["unit"]=target
+            evidence["observation"]=observation
         eid=send(lab,"evidence",evidence)
         send("curator","review",{"evidence_id":eid,"accept":True})
     send("resolver","resolution",{"claim_id":cid,"outcome":True,"evidence_id":eid})

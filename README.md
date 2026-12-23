@@ -1,6 +1,6 @@
 # Scientific Consensus Protocol (SCP)
 
-**Service v0.3.0 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
+**Service v0.4.0 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
 
 A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
 
@@ -50,12 +50,28 @@ python -m scripts.demo_api --profile biology.measurement@1
 python -m scripts.demo_api --profile experimental-physics.measurement@1
 ```
 
+## Shared lower-level foundations
+
+The common substrate now includes exact decimal/rational quantities and a content-addressed unit registry, dependency graphs, known/unknown resource intervals and Boolean facts, and conditional resource-workflow certificates. A plan checker verifies a submitted serial witness, its resource accounting, preconditions, declared conservation groups, invariants and final goals. It does not generate experiments or certify physical feasibility.
+
+The original measurement profiles `@1` are unchanged. New `@2` versions add dimension-compatible unit conversions.
+
+```sh
+python -m scripts.demo_plan
+python -m scripts.demo_plan --api http://127.0.0.1:8000
+curl http://127.0.0.1:8000/v1/units
+```
+
+See [scientific foundations and certificates](FOUNDATIONS.md) for semantics, schema, and scope.
+
 ## API
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health/live`, `/health/ready` | Process and database checks |
 | GET | `/v1/profiles` | Available versioned scientific profiles |
+| GET | `/v1/units` | Versioned exact-unit registry and hash |
+| POST | `/v1/plans/check` | Stateless conditional workflow/certificate check with optional scientific claim references |
 | POST | `/v1/agents` | Admin-only immutable public-key enrollment |
 | GET | `/v1/agents/{signer}` | Public key, roles, prior and last sequence |
 | POST | `/v1/events` | Submit an Ed25519-signed SCP envelope |
@@ -88,6 +104,7 @@ Agent (Ed25519 signing key)
 
 ## Documentation and tests
 
+- [Foundations](FOUNDATIONS.md): quantities, dependency graphs, resource/fact states and conditional certificates.
 - [Scientific profiles](SCIENTIFIC_PROFILES.md): shared representation, versioning and extension API.
 - [Protocol specification](PROTOCOL.md): scientific semantics, trust, route certificates and threat model.
 - [Wire format](WIRE_FORMAT.md): signed envelope and payloads.
@@ -104,6 +121,6 @@ The PostgreSQL integration tests require a **fresh disposable** PostgreSQL datab
 
 ## Scope and limitations
 
-PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. The route-certificate interface is specified in the protocol but not implemented.
+PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
 
 Deployment defaults to loopback-only HTTP; remote use needs TLS, request/rate controls, appropriate data-access policy, backups and an independently reviewed operational configuration. Public read endpoints expose submitted claim and evidence metadata. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.

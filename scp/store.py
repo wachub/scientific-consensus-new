@@ -14,6 +14,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .core import Agent, Ledger, ProtocolError, canonical, event_id, require
 from .profiles import default_profiles
+from .plans import verify_plan
+from .wire import digest
 
 LOCK_KEY = 7362710924031
 MAX_ENVELOPE_BYTES = 65536
@@ -185,6 +187,27 @@ class PostgresStore:
                     "profile_id": profile_id,
                     "reputation": ledger.reputation(signer, domain, profile_id),
                     "adjudicated_forecasts": len(ledger._score_history(signer, domain, profile_id))}
+
+    def check_plan(self, plan):
+        # Pure conditional check first; no journal write. If claim refs exist,
+        # assess them using a single consistent ledger snapshot.
+        result=verify_plan(plan)
+        assessments=[]
+        position=None
+        if result["claim_refs"]:
+            with self._tx() as c:
+                ledger=self._replay(c)
+                position=c.execute("SELECT coalesce(max(position),0) AS n FROM scp.events").fetchone()["n"]
+                for cid in result["claim_refs"]:
+                    if cid not in ledger.claims:
+                        assessments.append({"claim_id":cid,"profile_id":None,"status":"UNKNOWN_CLAIM"})
+                    else:
+                        assessments.append({"claim_id":cid,"profile_id":ledger.claim_profiles[cid],
+                                            "status":ledger.consensus(cid)["status"]})
+        result["journal_position"]=position
+        result["claim_assessments"]=assessments
+        result["report_id"]=digest(result)
+        return result
 
     def events(self, after, limit):
         with self._tx() as c:

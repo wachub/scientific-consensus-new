@@ -150,6 +150,22 @@ class ProfileTests(unittest.TestCase):
         self.assertAlmostEqual(self.ledger.reputation("B","chemistry"),.598)
         self.assertEqual(self.ledger.reputation("B","chemistry","chemistry.measurement@1"),.5)
 
+    def test_convertible_unit_profile_bound_and_versioned(self):
+        cid,p=self.claim("chemistry.measurement@2")
+        context=p["context"]
+        good=self.evidence_payload(cid,context,unit="mg",value="6000",lower="5000",upper="7000")
+        for patch in ({"unit":"L"},{"lower":"4999"},{"value":"7001"}):
+            bad=copy.deepcopy(good);bad["observation"].update(patch)
+            with self.assertRaises(ProtocolError):self.send("L1","evidence",bad)
+        self.assertEqual(self.ledger.seq.get("L1",0),0)
+        self.send("L1","evidence",good)
+        malformed=synthetic_claim("chemistry.measurement@2","wrong-registry")
+        malformed["context"]["unit_registry"]="0"*64
+        with self.assertRaises(ProtocolError):self.send("A","claim",malformed)
+        old,oldp=self.claim("chemistry.measurement@1")
+        olde=self.evidence_payload(old,oldp["context"],"L2",unit="mg",value="6000",lower="5000",upper="7000")
+        with self.assertRaises(ProtocolError):self.send("L2","evidence",olde)
+
     def test_custom_nonmeasurement_profile_requires_no_ledger_modification(self):
         custom=QualitativeProfile()
         registry=default_profiles().extended(custom)

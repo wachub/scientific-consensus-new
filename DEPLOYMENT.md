@@ -72,14 +72,14 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 ```
 
-Six integration tests run only if `SCP_TEST_DATABASE_URL` explicitly points to a fresh disposable database for which the caller can create roles and schemas. The tests refuse to use a database that already contains the `scp` schema; they create and clean up their own schema and runtime role. Example for a locally provisioned throwaway DB (substitute the actual credentials):
+Seven integration tests run only if `SCP_TEST_DATABASE_URL` explicitly points to a fresh disposable database for which the caller can create roles and schemas. The tests refuse to use a database that already contains the `scp` schema; they create and clean up their own schema and runtime role. Example for a locally provisioned throwaway DB (substitute the actual credentials):
 
 ```sh
 SCP_TEST_DATABASE_URL='postgresql://postgres:TEST_PASSWORD@127.0.0.1:5432/scp_test' \
   python -m unittest discover -s tests -v
 ```
 
-Coverage includes mixed-version and mixed-discipline journals, profile-specific replay and reputation, registry authorization and immutability, key uniqueness, concurrent competing submissions and exact retries, tampering and rejected-event rollback, consensus and domain reputation, API-state reconstruction, strict parsing, pagination and actual DB role privilege checks. The HTTP transport tests use a stub and do not replace PostgreSQL tests.
+Coverage includes read-only conditional plan checks linked to a consistent claim snapshot, mixed-version and mixed-discipline journals, profile-specific replay and reputation, registry authorization and immutability, key uniqueness, concurrent competing submissions and exact retries, tampering and rejected-event rollback, consensus and domain reputation, API-state reconstruction, strict parsing, pagination and actual DB role privilege checks. The HTTP transport tests use a stub and do not replace PostgreSQL tests.
 
 The Compose demo uses fictional observations and identities and must not be run against a real scientific database. Its observations are labeled synthetic in the claim context. Test persistence by running it on a disposable stack, then stopping/recreating containers without removing the named volume and querying the same claim ID.
 
@@ -91,3 +91,7 @@ The Compose demo uses fictional observations and identities and must not be run 
 - Back up the PostgreSQL volume/database and roles, retain protected copies, and test restoration in an isolated database. For example, an authorized owner can create a logical backup using `docker compose exec -T db pg_dump -U scp_owner -d scp -Fc > scp.dump`. The dump contains claim data; protect and never publish it. Separately retain role/grant and deployment configuration for recovery.
 - The schema and service are versioned; future migrations must preserve signed envelopes and original ordering. Registry controls rely on the local administrator's verification; there is no public PKI, independent federation, revocation or multi-writer consensus protocol.
 - This is a research prototype, not a scientific truth oracle or a production security audit. Independent physical validation, access controls and qualified safety oversight remain necessary.
+
+## Lower-level certificate API
+
+`GET /v1/units` advertises the exact linear unit manifest; `POST /v1/plans/check` validates a bounded abstract resource/fact witness. Conditional checks do not write events or increment agent sequences. Referenced claim statuses are read in one consistent PostgreSQL snapshot; unknown references are explicit. This endpoint is not an experiment planner or authorization system. See [FOUNDATIONS.md](FOUNDATIONS.md).

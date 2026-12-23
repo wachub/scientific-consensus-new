@@ -39,6 +39,19 @@ jobs:
           python -m scripts.demo_api --profile chemistry.measurement@1 > /tmp/scp-demo-chemistry.json
           python -m scripts.demo_api --profile biology.measurement@1 > /tmp/scp-demo-biology.json
           python -m scripts.demo_api --profile experimental-physics.measurement@1 > /tmp/scp-demo-physics.json
+          python -m scripts.demo_api --profile chemistry.measurement@2 > /tmp/scp-demo-chemistry2.json
+          python -m scripts.demo_api --profile biology.measurement@2 > /tmp/scp-demo-biology2.json
+          python -m scripts.demo_api --profile experimental-physics.measurement@2 > /tmp/scp-demo-physics2.json
+      - name: Check abstract workflow and linked evidence
+        run: |
+          claim=$(python -c "import json; print(json.load(open('/tmp/scp-demo-chemistry2.json'))['claim_id'])")
+          python -m scripts.demo_plan --api http://127.0.0.1:8000 --claim-ref "$claim" > /tmp/scp-plan-before.json
+          python - <<'PY'
+          import json
+          report=json.load(open('/tmp/scp-plan-before.json'))
+          assert report['claim_assessments'][0]['status']=='REPLICATED_SUPPORT'
+          assert report['physical_feasibility']=='NOT_VERIFIED'
+          PY
       - name: Verify persistence after container recreation
         run: |
           docker compose down
@@ -48,7 +61,7 @@ jobs:
           from pathlib import Path
           from urllib.request import urlopen
           files=list(Path('/tmp').glob('scp-demo-*.json'))
-          assert len(files)==4
+          assert len(files)==7
           for file in files:
               saved=json.loads(file.read_text())
               with urlopen('http://127.0.0.1:8000/v1/claims/'+saved['claim_id'], timeout=15) as r:
@@ -56,6 +69,9 @@ jobs:
                   assert claim['consensus']['status']=='REPLICATED_SUPPORT'
                   assert claim['profile_id']==saved['profile_id']
           PY
+          claim=$(python -c "import json; print(json.load(open('/tmp/scp-demo-chemistry2.json'))['claim_id'])")
+          python -m scripts.demo_plan --api http://127.0.0.1:8000 --claim-ref "$claim" > /tmp/scp-plan-after.json
+          cmp /tmp/scp-plan-before.json /tmp/scp-plan-after.json
       - name: Collect logs on failure
         if: failure()
         run: docker compose logs --tail=100
