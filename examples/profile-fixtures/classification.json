@@ -1,0 +1,6 @@
+{
+  "subject_ref": "reference-object",
+  "method_ref": "classification-method",
+  "parameters": {"expected": "B", "method_reference": "classification-method"},
+  "values": {"reported": "B", "used_method": "classification-method"}
+}

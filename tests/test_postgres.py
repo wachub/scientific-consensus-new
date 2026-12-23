@@ -128,6 +128,28 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(sorted(r.status_code for r in outcomes), [201,422])
         self.assertEqual(self.client.get("/v1/agents/"+a).json()["last_sequence"], 2)
 
+    def test_structured_profile_persists_and_changed_identity_fails_closed(self):
+        from scp.profiles import default_profiles, V1_PROFILES, V2_PROFILES
+        from scp.profiles.contracts import StructuredProfile
+        from scripts.profile_contract import fixture_objects
+        a,_=self.register("contract-author")
+        lab,_=self.register("contract-lab",["evidence"])
+        curator,_=self.register("contract-curator",["curator"])
+        profile=default_profiles().resolve("generic.quality-gate@1","measurement")
+        fixture=json.loads(Path("examples/profile-fixtures/quality-gate.json").read_text())
+        claim,obs,outcome=fixture_objects(profile,fixture,suffix=self.suffix)
+        cid,_=self.send(a,"claim",claim,version=PROFILE_VERSION)
+        eid,_=self.send(lab,"evidence",{"claim_id":cid,"kind":"empirical","outcome":outcome,
+                         "artifact_sha256":digest(self.suffix),"roots":[self.suffix],
+                         "observation":obs},version=PROFILE_VERSION)
+        self.send(curator,"review",{"evidence_id":eid,"accept":True},version=PROFILE_VERSION)
+        with TestClient(create_app(PostgresStore(self.app_dsn),TOKEN)) as restarted:
+            self.assertEqual(restarted.get("/v1/claims/"+cid).json()["consensus"]["supporting_empirical_groups"],1)
+        altered=profile.manifest();altered["description"]="different identity"
+        changed=ProfileRegistry((*V1_PROFILES,*V2_PROFILES,StructuredProfile(altered)))
+        with TestClient(create_app(PostgresStore(self.app_dsn,profiles=changed),TOKEN)) as restarted:
+            self.assertEqual(restarted.get("/v1/claims/"+cid).status_code,503)
+
     def test_published_measurement_replay_persists(self):
         from benchmarks.empirical import support_study
         from benchmarks.empirical_data import load_data

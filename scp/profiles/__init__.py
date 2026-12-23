@@ -1,5 +1,9 @@
 """Built-in scientific profiles and the public extension interface."""
+from pathlib import Path
+from functools import lru_cache
+
 from .base import ProfileRegistry, ScientificProfile
+from .contracts import StructuredProfile, load_contract_directory
 from .measurement import MeasurementProfile
 from .measurement_units import ConvertibleMeasurementProfile
 from .chemistry import PROFILE as CHEMISTRY
@@ -22,5 +26,12 @@ V2_PROFILES=tuple(ConvertibleMeasurementProfile(
 ) for p in V1_PROFILES)
 
 
-def default_profiles():
-    return ProfileRegistry((*V1_PROFILES,*V2_PROFILES))
+@lru_cache(maxsize=1)
+def _builtin_contracts():
+    return load_contract_directory(Path(__file__).resolve().parent / "manifests")
+
+
+def default_profiles(directory=None):
+    builtins = _builtin_contracts()
+    extra = () if directory is None else load_contract_directory(directory)
+    return ProfileRegistry((*V1_PROFILES,*V2_PROFILES,*builtins,*extra))

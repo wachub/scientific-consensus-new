@@ -4,3 +4,5 @@
 !scp/*.py
 !scp/profiles/
 !scp/profiles/*.py
+!scp/profiles/manifests/
+!scp/profiles/manifests/*.json

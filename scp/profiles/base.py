@@ -52,9 +52,24 @@ class ProfileRegistry:
         require(profile.domain==domain, "scientific profile does not match claim domain")
         return profile
 
+    def _descriptor(self, profile):
+        out = {"profile_id":profile.profile_id,"domain":profile.domain,
+               "description":profile.description}
+        if hasattr(profile, "manifest_digest"):
+            out.update({"format":profile.manifest()["format"],
+                        "profile_digest":profile.manifest_digest})
+        return out
+
     def describe(self):
-        return [{"profile_id":p.profile_id,"domain":p.domain,"description":p.description}
-                for _,p in sorted(self._entries.items())]
+        return [self._descriptor(p) for _,p in sorted(self._entries.items())]
+
+    def describe_profile(self, profile_id):
+        require(type(profile_id) is str and profile_id in self._entries,
+                "unknown scientific profile")
+        profile = self._entries[profile_id]
+        out = self._descriptor(profile)
+        out["manifest"] = profile.manifest() if hasattr(profile, "manifest_digest") else None
+        return out
 
     def extended(self, *profiles):
         """Return a new registry (never mutate a running verifier's selection)."""

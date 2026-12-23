@@ -96,6 +96,14 @@ class TransportTests(unittest.TestCase):
         self.assertEqual({p["domain"] for p in response.json()["profiles"]},
                          {"measurement","chemistry","biology","experimental_physics"})
 
+    def test_profile_manifest_discovery(self):
+        from scp.wire import digest
+        descriptor=self.client.get("/v1/profiles/generic.quality-gate@1").json()
+        self.assertEqual(descriptor["profile_digest"],digest(descriptor["manifest"]))
+        self.assertEqual(descriptor["format"],"scp-structured-profile-1")
+        self.assertIsNone(self.client.get("/v1/profiles/biology.measurement@2").json()["manifest"])
+        self.assertEqual(self.client.get("/v1/profiles/not-found@1").status_code,404)
+
     def test_foundation_endpoints(self):
         units=self.client.get("/v1/units").json()
         self.assertEqual(units["registry_id"],DEFAULT_UNITS.registry_id)
@@ -137,7 +145,7 @@ class AccessControlTests(unittest.TestCase):
 
     def test_all_scientific_routes_and_schema_require_credentials(self):
         for method, path in [
-            ("GET","/v1/profiles"), ("GET","/v1/units"), ("GET","/v1/events"),
+            ("GET","/v1/profiles"), ("GET","/v1/profiles/generic.quality-gate@1"), ("GET","/v1/units"), ("GET","/v1/events"),
             ("GET","/v1/claims/known"), ("GET","/v1/agents/known"),
             ("GET","/v1/agents/known/reputation?domain=measurement"),
             ("POST","/v1/events"), ("POST","/v1/plans/check"),

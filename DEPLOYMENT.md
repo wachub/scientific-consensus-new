@@ -23,6 +23,8 @@ Run `python scripts/init_env.py` to create `.env` with four independent random s
 | `SCP_ADMIN_TOKEN` | generated bearer token (minimum 32 UTF-8 bytes) |
 | `SCP_PORT` | 8000, bound to 127.0.0.1 only in local mode |
 | `SCP_ACCESS_TOKEN` | Separate random member credential; required in HTTPS mode |
+| `SCP_PROFILE_PACK_DIR` | Approved manifest directory for optional Compose profile overlay |
+| `SCP_PROFILE_DIR` | Local manifest directory for non-Compose API startup |
 | `SCP_MAX_EVENTS` | 10,000 accepted events (configurable up to 1,000,000) |
 | `SCP_MAX_AGENTS` | 1,000 enrolled identities (configurable up to 100,000) |
 
@@ -234,3 +236,22 @@ synthetic demos on a real research database.
 The CI integration test exercises actual Nginx TLS, token authorization,
 request-body and request-rate limits, direct port closure, signed workflows
 and linked certificate checking on a disposable Compose stack.
+
+
+## Operator-installed scientific contracts
+
+The base deployment contains the generic declarative reference contract and
+historical scalar adapters. To install reviewed versioned JSON contracts,
+set `SCP_PROFILE_PACK_DIR` to a local directory and include
+`-f compose.profiles.yaml` in **every** Compose command for that stack,
+including HTTPS, restarts, upgrades, backups and cleanup. The directory is
+mounted read-only (its files must be readable by the unprivileged API user).
+The server loads and validates manifests at startup. There is no runtime
+installation endpoint or remote executable plugin loading.
+
+A historical claim binds the exact manifest digest; changing or removing its
+contract fails replay rather than silently changing the result. Retain and
+back up the entire profile pack directory and all versions, alongside the
+database and service version. Recreate the API using the same overlay to
+install a new version. See [SCIENTIFIC_PROFILES.md](SCIENTIFIC_PROFILES.md)
+for semantics, compatibility and conformance requirements.

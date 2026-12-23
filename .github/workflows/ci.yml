@@ -22,6 +22,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
+      SCP_PROFILE_PACK_DIR: ./examples/profile-packs
       SCP_TEST_DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/scp_test
     steps:
       - uses: actions/checkout@v4
@@ -37,9 +38,9 @@ jobs:
       - name: Published-data evaluation (offline pinned extract)
         run: python -m benchmarks.empirical --out /tmp/scp-empirical --no-plots
       - run: python scripts/init_env.py
-      - run: docker compose config --quiet
-      - run: docker compose up -d --build --wait
-      - name: Run signed synthetic workflows across disciplines
+      - run: docker compose -f compose.yaml -f compose.profiles.yaml config --quiet
+      - run: docker compose -f compose.yaml -f compose.profiles.yaml up -d --build --wait
+      - name: Run legacy compatibility and declarative contract demonstrations
         run: |
           python -m scripts.demo_api > /tmp/scp-demo-legacy.json
           python -m scripts.demo_api --profile chemistry.measurement@1 > /tmp/scp-demo-chemistry.json
@@ -48,6 +49,9 @@ jobs:
           python -m scripts.demo_api --profile chemistry.measurement@2 > /tmp/scp-demo-chemistry2.json
           python -m scripts.demo_api --profile biology.measurement@2 > /tmp/scp-demo-biology2.json
           python -m scripts.demo_api --profile experimental-physics.measurement@2 > /tmp/scp-demo-physics2.json
+          python -m scripts.profile_contract scp/profiles/manifests/generic.quality-gate@1.json --fixture examples/profile-fixtures/quality-gate.json
+          python -m scripts.demo_api --profile generic.quality-gate@1 --contract-fixture examples/profile-fixtures/quality-gate.json > /tmp/scp-demo-quality.json
+          python -m scripts.demo_api --profile example.classification@1 --contract-fixture examples/profile-fixtures/classification.json > /tmp/scp-demo-classification.json
       - name: Check abstract workflow and linked evidence
         run: |
           claim=$(python -c "import json; print(json.load(open('/tmp/scp-demo-chemistry2.json'))['claim_id'])")
@@ -60,14 +64,14 @@ jobs:
           PY
       - name: Verify persistence after container recreation
         run: |
-          docker compose down
-          docker compose up -d --wait
+          docker compose -f compose.yaml -f compose.profiles.yaml down
+          docker compose -f compose.yaml -f compose.profiles.yaml up -d --wait
           python - <<'PY'
           import json
           from pathlib import Path
           from urllib.request import urlopen
           files=list(Path('/tmp').glob('scp-demo-*.json'))
-          assert len(files)==7
+          assert len(files)==9
           for file in files:
               saved=json.loads(file.read_text())
               with urlopen('http://127.0.0.1:8000/v1/claims/'+saved['claim_id'], timeout=15) as r:
@@ -81,12 +85,12 @@ jobs:
       - name: Start the credential-protected HTTPS deployment
         run: |
           python scripts/init_tls.py
-          docker compose -f compose.yaml -f compose.https.yaml config --quiet
-          docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
-          docker compose -f compose.yaml -f compose.https.yaml exec -T proxy nginx -t -c /etc/nginx/scp.conf
+          docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml config --quiet
+          docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml up -d --build --wait
+          docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml exec -T proxy nginx -t -c /etc/nginx/scp.conf
           python - <<'PY'
           import json, subprocess
-          compose=['docker','compose','-f','compose.yaml','-f','compose.https.yaml']
+          compose=['docker','compose','-f','compose.yaml','-f','compose.profiles.yaml','-f','compose.https.yaml']
           for service in ('api','db'):
               cid=subprocess.check_output(compose+['ps','-q',service],text=True).strip()
               assert cid
@@ -102,7 +106,7 @@ jobs:
           python -m scripts.test_https
           # Allow the per-IP token bucket to recover between tests.
           sleep 5
-          python -m scripts.demo_api --profile biology.measurement@2 > /tmp/scp-secure-demo.json
+          python -m scripts.demo_api --profile example.classification@1 --contract-fixture examples/profile-fixtures/classification.json > /tmp/scp-secure-demo.json
           claim=$(python -c "import json; print(json.load(open('/tmp/scp-secure-demo.json'))['claim_id'])")
           python -m scripts.demo_plan --api "$SCP_API_URL" --claim-ref "$claim" > /tmp/scp-secure-plan.json
           python - <<'PY'
@@ -115,10 +119,10 @@ jobs:
           python -m scripts.test_https --rate-limit
       - name: Collect logs on failure
         if: failure()
-        run: docker compose -f compose.yaml -f compose.https.yaml logs --tail=100
+        run: docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml logs --tail=100
       - name: Remove disposable CI containers and volume
         if: always()
         run: |
           if [ -f .env ]; then
-            docker compose -f compose.yaml -f compose.https.yaml down -v --remove-orphans
+            docker compose -f compose.yaml -f compose.profiles.yaml -f compose.https.yaml down -v --remove-orphans
           fi

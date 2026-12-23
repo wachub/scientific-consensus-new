@@ -1,0 +1,13 @@
+# Optional, operator-installed data-only manifests. May be used with the
+# base compose file and with compose.https.yaml. No runtime network loading.
+services:
+  api:
+    environment:
+      SCP_PROFILE_DIR: /opt/scp/profile-packs
+    volumes:
+      - type: bind
+        source: ${SCP_PROFILE_PACK_DIR:?Set SCP_PROFILE_PACK_DIR to an approved manifest directory}
+        target: /opt/scp/profile-packs
+        read_only: true
+        bind:
+          create_host_path: false

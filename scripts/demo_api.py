@@ -2,20 +2,29 @@
 import argparse
 import json
 import uuid
+from pathlib import Path
 from urllib.request import Request
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scripts.client_auth import read_settings, setting, validate_base, client_opener
 from scp.core import digest, make_event, VERSION, PROFILE_VERSION
 from scp.profiles.examples import EXAMPLES, synthetic_claim, synthetic_observation
 from scp.quantities import DEFAULT_UNITS, exact, render
+from scp.profiles.contracts import StructuredProfile
+from scripts.profile_contract import fixture_objects
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile",choices=sorted(EXAMPLES),help="use a typed scientific profile rather than legacy v0.1")
+    parser.add_argument("--profile",help="use a versioned profile rather than legacy v0.1")
+    parser.add_argument("--contract-fixture",type=Path,
+                        help="synthetic fixture for a discovered structured profile")
     args=parser.parse_args()
+    if args.contract_fixture and not args.profile:
+        parser.error("--contract-fixture requires --profile")
+    if args.profile and not args.contract_fixture and args.profile not in EXAMPLES:
+        parser.error("a structured profile requires --contract-fixture")
     settings = read_settings()
     token = setting("SCP_ADMIN_TOKEN", settings)
     access = setting("SCP_ACCESS_TOKEN", settings)
@@ -28,9 +37,6 @@ def main():
         raise SystemExit(str(exc))
     opener = client_opener(settings)
     suffix = uuid.uuid4().hex[:12]
-    claim=synthetic_claim(args.profile,suffix) if args.profile else {
-        "domain":"measurement","predicate":"Synthetic demo benchmark",
-        "context":{"case":suffix,"synthetic":True,"unit":"arbitrary","threshold":5}}
     version=PROFILE_VERSION if args.profile else VERSION
 
     def call(path, data=None, admin=False):
@@ -41,6 +47,24 @@ def main():
         req = Request(base+path, data=json.dumps(data).encode() if data is not None else None, headers=headers)
         with opener.open(req, timeout=30) as response:
             return json.load(response)
+
+    structured_observation = None
+    if args.contract_fixture:
+        descriptor = call("/v1/profiles/"+quote(args.profile,safe=""))
+        if not descriptor.get("manifest"):
+            raise SystemExit("Profile has no declarative manifest")
+        contract = StructuredProfile(descriptor["manifest"])
+        if (contract.profile_id != args.profile or
+                contract.manifest_digest != descriptor.get("profile_digest")):
+            raise SystemExit("Discovered profile identity mismatch")
+        claim, structured_observation, outcome = fixture_objects(
+            contract,json.loads(args.contract_fixture.read_text()),suffix="-"+suffix)
+        if outcome != "support":
+            raise SystemExit("This end-to-end synthetic demo fixture must support its claim")
+    else:
+        claim=synthetic_claim(args.profile,suffix) if args.profile else {
+            "domain":"measurement","predicate":"Synthetic demo benchmark",
+            "context":{"case":suffix,"synthetic":True,"unit":"arbitrary","threshold":5}}
 
     names = ["institution", "independent", "lab1", "lab2", "curator", "resolver"]
     keys = {name:Ed25519PrivateKey.generate() for name in names}
@@ -66,7 +90,9 @@ def main():
     for lab in ["lab1","lab2"]:
         evidence={"claim_id":cid,"kind":"empirical","outcome":"support",
                   "artifact_sha256":digest({"simulated":signers[lab]}),"roots":["synthetic-"+signers[lab]]}
-        if args.profile:
+        if structured_observation is not None:
+            evidence["observation"] = structured_observation
+        elif args.profile:
             observation=synthetic_observation(claim["context"])
             if args.profile.endswith("@2") and observation["unit"] in ("g","V"):
                 source=observation["unit"]

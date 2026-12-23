@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .core import ProtocolError, PROFILE_VERSION
+from .profiles import default_profiles
 from .quantities import DEFAULT_UNITS
 from .plans import PLAN_VERSION, PlanViolation
 from .store import (Capacity, Conflict, MAX_ENVELOPE_BYTES, MAX_SEQUENCE,
@@ -80,7 +81,8 @@ def create_app(store=None, admin_token=None, access_token=None):
             "password": os.environ["SCP_DB_PASSWORD"],
         }
         store = PostgresStore(dsn, max_events=int(os.getenv("SCP_MAX_EVENTS", "10000")),
-                              max_agents=int(os.getenv("SCP_MAX_AGENTS", "1000")), **connection)
+                              max_agents=int(os.getenv("SCP_MAX_AGENTS", "1000")),
+                              profiles=default_profiles(os.getenv("SCP_PROFILE_DIR") or None), **connection)
     token = admin_token if admin_token is not None else os.environ["SCP_ADMIN_TOKEN"]
     if len(token.encode("utf-8")) < 32:
         raise RuntimeError("SCP_ADMIN_TOKEN must be at least 32 bytes")
@@ -95,7 +97,7 @@ def create_app(store=None, admin_token=None, access_token=None):
         if secrets.compare_digest(access.encode("utf-8"), token.encode("utf-8")):
             raise RuntimeError("SCP_ACCESS_TOKEN and SCP_ADMIN_TOKEN must be different")
 
-    app = FastAPI(title="Scientific Consensus Protocol", version="0.4.1",
+    app = FastAPI(title="Scientific Consensus Protocol", version="0.5.0",
                   docs_url=None if access is not None else "/docs",
                   redoc_url=None if access is not None else "/redoc",
                   redirect_slashes=access is None)
@@ -178,6 +180,13 @@ def create_app(store=None, admin_token=None, access_token=None):
     @app.get("/v1/profiles")
     def profiles():
         return {"wire_version": PROFILE_VERSION, "profiles": store.profiles.describe()}
+
+    @app.get("/v1/profiles/{profile_id}")
+    def profile_manifest(profile_id: str):
+        try:
+            return store.profiles.describe_profile(profile_id)
+        except ProtocolError as exc:
+            raise Missing("unknown scientific profile") from exc
 
     @app.get("/v1/units")
     def units():

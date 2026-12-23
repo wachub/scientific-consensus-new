@@ -1,0 +1,71 @@
+{
+  "format": "scp-structured-profile-1",
+  "unit_registry": "8a7182a98c9b61c3a4b0df80110a5fd179c69ca68911a32459558fa5816546b0",
+  "profile_id": "generic.quality-gate@1",
+  "domain": "measurement",
+  "description": "Reference contract for a multidimensional quality check; not a discipline-specific scientific model.",
+  "parameters": {
+    "minimum_mass": {
+      "kind": "quantity",
+      "unit": "g"
+    },
+    "maximum_duration": {
+      "kind": "quantity",
+      "unit": "s"
+    },
+    "required_check": {
+      "kind": "boolean"
+    }
+  },
+  "observations": {
+    "measured_mass": {
+      "kind": "quantity",
+      "unit": "mg"
+    },
+    "elapsed_time": {
+      "kind": "quantity",
+      "unit": "min"
+    },
+    "check_passed": {
+      "kind": "boolean"
+    }
+  },
+  "rule": {
+    "op": "all",
+    "args": [
+      {
+        "op": "ge",
+        "left": {
+          "scope": "observation",
+          "field": "measured_mass"
+        },
+        "right": {
+          "scope": "parameter",
+          "field": "minimum_mass"
+        }
+      },
+      {
+        "op": "le",
+        "left": {
+          "scope": "observation",
+          "field": "elapsed_time"
+        },
+        "right": {
+          "scope": "parameter",
+          "field": "maximum_duration"
+        }
+      },
+      {
+        "op": "eq",
+        "left": {
+          "scope": "observation",
+          "field": "check_passed"
+        },
+        "right": {
+          "scope": "parameter",
+          "field": "required_check"
+        }
+      }
+    ]
+  }
+}

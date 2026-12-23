@@ -160,3 +160,27 @@ the local contract tests do not replace that deployment test or a security audit
 - A signed biological workflow and linked conditional plan passed over verified HTTPS. Nginx returned HTTP 429 under the disposable rate-limit load.
 
 This is a functional integration result, not a production security audit or evidence of public-domain certificate provisioning.
+
+
+## Service v0.5.0: data-only scientific profile contracts
+
+Local suite: **89 tests discovered; 80 passed, nine PostgreSQL integration
+tests skipped** without an explicitly configured disposable test database.
+New tests cover manifest identity and defensive copying, schema and rule
+rejection, exact compatible units, composite/unknown observations,
+context and method binding, credential-protected manifest discovery,
+categorical external pack evaluation, duplicate-key and bounded local
+manifest loading, signed independent review/reputation, and changed or
+missing historical profiles failing closed. All six interval comparison
+operators are checked against an exhaustive small integer-endpoint model
+(1,350 enumerated interval-pair/operator cases).
+
+Both checked-in synthetic fixtures validate offline using the CLI.
+The additional PostgreSQL test checks persisted structured observations
+and rejection of modified historic manifest identity. CI is configured
+to retain all historical synthetic and published-data regressions, install
+a separate declarative profile pack through the read-only Compose overlay,
+execute both reference contract examples through the signed ledger, replay
+after restart and execute the external profile over verified HTTPS.
+The new Docker integration is pending CI; these checks do not constitute
+scientific validation of a particular domain representation.

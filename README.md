@@ -1,6 +1,6 @@
 # Scientific Consensus Protocol (SCP)
 
-**Service v0.4.1 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
+**Service v0.5.0 — PostgreSQL-backed research prototype with content-addressed scientific profile contracts (wire v0.1 and v0.2).**
 
 A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
 
@@ -55,24 +55,41 @@ explicitly configure the bind address/port. See the deployment guide for
 client commands, certificate renewal and operational requirements. Never
 disable certificate verification.
 
-## Cross-disciplinary extension
+## Scientific representation and extension boundary
 
-The common ledger, signatures, provenance, consensus and PostgreSQL store are discipline-independent. Versioned profiles add formal contexts and typed observations without changing the ledger or database schema.
+SCP defines a common scientific evidence infrastructure, **not a complete model
+of any natural science**. Applications own their domain semantics; the signed
+ledger, provenance, adjudication, reputation and durable storage do not depend
+on a particular discipline.
 
-- **Chemistry**: material, batch and identity references.
-- **Biology**: specimen, sample type and assay references.
-- **Experimental physics**: physical system, apparatus and calibration references.
-- **Generic measurement**: a common scalar threshold abstraction.
+| Layer | Responsibility |
+|---|---|
+| Domain model | Scientific entities, methods, observables and meaning of evidence |
+| Versioned profile contract | Machine-readable field types, units and observation rules |
+| Conditional verification | Deterministic checks over declared quantities, facts and workflows |
+| SCP protocol | Signed claims, evidence, independent review, consensus and reputation |
+| Persistence and transport | PostgreSQL journal, HTTP and optional HTTPS gateway |
 
-New domains can implement the trusted `ScientificProfile` interface without modifying the consensus engine, including non-measurement representations. [Scientific profiles and extension guide](SCIENTIFIC_PROFILES.md) describes the boundary and compatibility rules.
+The **data-only profile contract** supports exact quantities with dimension
+checking, Boolean and categorical observations, opaque references, explicit
+unknown values and bounded composite propositions. A signed claim pins the
+canonical SHA-256 digest of its profile manifest; incompatible changes require a
+new version, and missing or changed historical contracts fail closed on replay.
 
-Try the typed, synthetic examples on a disposable deployment:
+Operator-installed JSON manifests are validated and loaded at startup, without
+editing the protocol engine, database schema or server image. Clients can
+discover the complete contract at `GET /v1/profiles/{profile_id}`; no arbitrary
+code from clients or online schema imports are executed.
 
-```sh
-python -m scripts.demo_api --profile chemistry.measurement@1
-python -m scripts.demo_api --profile biology.measurement@1
-python -m scripts.demo_api --profile experimental-physics.measurement@1
-```
+- [Scientific profile specification and extension guide](SCIENTIFIC_PROFILES.md)
+- [Profile contract and reference manifests](scp/profiles/manifests/)
+- [Operator-installed example pack](examples/profile-packs/)
+
+The older chemistry, biology and physics measurement adapters are retained for
+wire compatibility and benchmark replay. They are narrow scalar-measurement
+examples, **not implementations of disciplinary ontologies, experimental
+methods or physical laws**. Genuine discipline-specific extensions should be
+developed and evaluated against relevant scientific representations and data.
 
 ## Shared lower-level foundations
 
@@ -93,7 +110,8 @@ See [scientific foundations and certificates](FOUNDATIONS.md) for semantics, sch
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health/live`, `/health/ready` | Process and database checks |
-| GET | `/v1/profiles` | Available versioned scientific profiles |
+| GET | `/v1/profiles` | Installed profiles and declarative manifest digests |
+| GET | `/v1/profiles/{profile_id}` | Full declarative contract, or historical adapter descriptor |
 | GET | `/v1/units` | Versioned exact-unit registry and hash |
 | POST | `/v1/plans/check` | Stateless conditional workflow/certificate check with optional scientific claim references |
 | POST | `/v1/agents` | Admin-only immutable public-key enrollment |
@@ -176,7 +194,7 @@ python -m benchmarks.stress --out evaluation/reproduced/stress
 
 ## Scope and limitations
 
-PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
+PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A bounded typed-observation contract interpreter and a domain-neutral serial resource/fact certificate checker are implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
 
 Deployment defaults to loopback-only HTTP for development. The opt-in Nginx HTTPS profile supplies basic bearer access control, TLS and request/rate controls; remote operation still needs trusted certificate provisioning/renewal, firewall and data-access policy, backups, secret rotation and operational review. Ordinary members of a secured deployment can read all submitted claim and evidence metadata; this is a shared private workspace, not multi-tenant access control. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.
 
