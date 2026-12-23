@@ -61,3 +61,25 @@ Results of the new CI run will be recorded separately from the earlier v0.2 veri
 - Conditional plan checking against a referenced scientific claim passed.
 - All seven claims were retrieved after container recreation with their expected profile identities and statuses; the evidence-linked plan report was reproduced byte-for-byte from the same journal.
 - The checks validate declared models and software behavior, not the physical feasibility of a real experimental procedure.
+
+## SCP v0.4.0 reproducible quantitative evaluation
+
+This adds an evaluation suite only; the service's wire, reputation and workflow
+semantics are unchanged. See [evaluation/REPORT.md](evaluation/REPORT.md)
+and [evaluation/METHODOLOGY.md](evaluation/METHODOLOGY.md).
+
+- Local test suite: 62 tests discovered, 55 passed, seven PostgreSQL integration
+  tests skipped (no local fresh disposable database). Six new benchmark unit tests
+  passed; the existing non-database tests passed.
+- The full seeded benchmark completed twice: 8,640 paired scenario-claim cases,
+  432 evidence-independence challenges, 960 conditional workflow checks, and 18
+  scaling runs per run. All 17 non-timing raw/summary data files were identical
+  byte-for-byte across both runs; workflow decisions and rejection codes also
+  matched exactly after excluding timing.
+- All 96 valid and 864 single-fault workflow certificates were classified correctly.
+  Forecast evaluation includes adverse outcomes (concealed provenance and weak
+  calibration), recorded in the report and data rather than treated as test failures.
+- The reduced end-to-end CI smoke command completed locally including SVG generation.
+  The CI workflow also retains all existing PostgreSQL and Docker checks.
+- Fresh GitHub Actions verification for this evaluation change is separate from
+  the v0.4.0 CI pass above; the local run did not exercise the PostgreSQL service.

@@ -119,6 +119,24 @@ python -m scp.demo
 
 The PostgreSQL integration tests require a **fresh disposable** PostgreSQL database and a connection URI in `SCP_TEST_DATABASE_URL`; they never target the Compose production volume by default. See the deployment guide.
 
+## Quantitative evaluation
+
+The reproducible [technical evaluation](evaluation/REPORT.md) exercises the
+existing signed ledger, correlation-adjusted forecast/reputation mechanism and
+conditional workflow checker. It compares four estimators on nine paired
+synthetic network scenarios, tests evidence independence, and checks targeted
+invalid certificates. The [methodology](evaluation/METHODOLOGY.md),
+[raw and summary data / vector figures](evaluation/results/), and
+[conference abstract](evaluation/ABSTRACT.md) document positive and negative
+results. These are **synthetic software experiments**, not biological
+validation or evidence of physical feasibility.
+
+```sh
+python -m pip install -r requirements-benchmark.txt
+python -m benchmarks.run --quick --out /tmp/scp-benchmark-smoke
+python -m benchmarks.run --out evaluation/reproduced
+```
+
 ## Scope and limitations
 
 PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.

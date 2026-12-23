@@ -28,8 +28,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pip install -r requirements-benchmark.txt
       - run: python -m unittest discover -s tests -v
+      - name: Benchmark smoke run (not publication results)
+        run: python -m benchmarks.run --quick --out /tmp/scp-benchmark
       - run: python scripts/init_env.py
       - run: docker compose config --quiet
       - run: docker compose up -d --build --wait

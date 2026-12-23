@@ -7,3 +7,6 @@ __pycache__/
 !.env.example
 *.pem
 *.key
+
+# Locally regenerated benchmarks (published results stay in evaluation/results)
+evaluation/reproduced/
