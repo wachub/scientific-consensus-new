@@ -1,5 +1,4 @@
 """Minimal HTTP transport for the signed SCP protocol."""
-import json
 import logging
 import os
 import secrets
@@ -11,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .core import ProtocolError, PROFILE_VERSION
 from .profiles import default_profiles
+from .wire import parse_object
 from .quantities import DEFAULT_UNITS
 from .plans import PLAN_VERSION, PlanViolation
 from .store import (Capacity, Conflict, MAX_ENVELOPE_BYTES, MAX_SEQUENCE,
@@ -18,35 +18,6 @@ from .store import (Capacity, Conflict, MAX_ENVELOPE_BYTES, MAX_SEQUENCE,
 
 log = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
-
-
-def _unique_pairs(pairs):
-    out = {}
-    for k, v in pairs:
-        if k in out:
-            raise ValueError("duplicate JSON key")
-        out[k] = v
-    return out
-
-
-def _no_float(value):
-    raise ValueError("SCP accepts integers, not floating-point numbers")
-
-
-def _check_shape(obj, depth=0):
-    if depth > 32:
-        raise ValueError("JSON nesting is too deep")
-    if type(obj) is str:
-        obj.encode("utf-8", errors="strict")
-    elif type(obj) is dict:
-        for k, v in obj.items():
-            _check_shape(k, depth+1)
-            _check_shape(v, depth+1)
-    elif type(obj) is list:
-        for v in obj:
-            _check_shape(v, depth+1)
-    elif type(obj) is int and not -(2**63) <= obj <= MAX_SEQUENCE:
-        raise ValueError("integer outside signed 64-bit range")
 
 
 async def json_body(request: Request):
@@ -58,12 +29,7 @@ async def json_body(request: Request):
             raise HTTPException(413, "request body too large")
         body.extend(chunk)
     try:
-        value = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_pairs,
-                           parse_float=_no_float, parse_constant=_no_float)
-        _check_shape(value)
-        if type(value) is not dict:
-            raise ValueError("object required")
-        return value
+        return parse_object(body)
     except (ValueError, UnicodeError, RecursionError) as exc:
         raise HTTPException(400, "invalid or unsupported JSON") from exc
 

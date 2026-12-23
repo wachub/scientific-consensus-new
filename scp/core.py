@@ -10,12 +10,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.exceptions import InvalidSignature
 
 from .wire import VERSION, PROFILE_VERSION, HEX64, ProtocolError, require, canonical, digest, event_id, make_event
-from .profiles import default_profiles, SYNTHESIS
-from .profiles.synthesis import QUESTION
-
-# Ledger policy, not a hook for operator-installed profiles. All historical
-# profiles keep their full probability range and original eligibility rules.
-BINARY_BALLOTS = {SYNTHESIS.profile_id: QUESTION}
+from .profiles import BINARY_BALLOTS, default_profiles
 
 def _fields(p, names):
     require(type(p) is dict and set(p) == set(names.split()), 'invalid payload fields')
@@ -73,7 +68,6 @@ class Ledger:
 
     def append(self, event):
         _fields(event,'version signer seq kind payload signature')
-        unsigned = {k:v for k,v in event.items() if k!='signature'}
         # Freeze by canonical round-trip, avoiding mutation by caller after verification.
         event = json.loads(canonical(event))
         unsigned = {k:v for k,v in event.items() if k!='signature'}
@@ -165,12 +159,11 @@ class Ledger:
             # are conservatively deferred, not settled by a majority vote.
             require(not any(v['claim_id']==cid and v['kind']=='empirical' and self.reviews.get(k,{}).get('accept') is True and v['outcome'] in ('support','oppose') and (v['outcome']=='support')!=p['outcome'] for k,v in self.evidence.items()),'conflicting evidence requires adjudication outside prototype')
             forecasts=self.forecasts.get(cid,{})
-            fg={self.registry[a].group for a in forecasts}
+            excluded = self._assessment_exclusions(cid)
             eg=self.registry[e['producer']].group
             cg=self.registry[self.reviews[p['evidence_id']]['reviewer']].group
-            require(actor.group!=eg and actor.group not in fg and eg not in fg and cg not in fg,'outcome not independent of forecasters')
-            if self.claim_profiles[cid] in BINARY_BALLOTS:
-                self._independent_observer(cid, actor.group)
+            require(actor.group != eg and excluded.isdisjoint({actor.group, eg, cg}),
+                    'outcome not independent of forecasters')
             domain=self.claims[cid]['domain']
             snapshot=self.consensus(cid)
             for a,f in forecasts.items():
@@ -188,9 +181,14 @@ class Ledger:
         require(version is None or self.claim_versions[cid]==version,'event version must match claim version')
         return cid
 
+    def _assessment_exclusions(self, cid):
+        groups = {self.registry[a].group for a in self.forecasts.get(cid, {})}
+        if self.claim_profiles[cid] in BINARY_BALLOTS:
+            groups.add(self.registry[self.claims[cid]['author']].group)
+        return groups
+
     def _independent_observer(self, cid, group):
-        require(group != self.registry[self.claims[cid]['author']].group and
-                all(group != self.registry[a].group for a in self.forecasts.get(cid, {})),
+        require(group not in self._assessment_exclusions(cid),
                 'empirical assessment must be independent of the proposer and voters')
 
     def _evidence(self,eid):

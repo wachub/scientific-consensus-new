@@ -1,5 +1,6 @@
 """Built-in scientific profiles and the public extension interface."""
 from pathlib import Path
+from types import MappingProxyType
 from functools import lru_cache
 
 from .base import ProfileRegistry, ScientificProfile
@@ -7,9 +8,12 @@ from .contracts import StructuredProfile, load_contract_directory
 from .measurement import MeasurementProfile
 from .measurement_units import ConvertibleMeasurementProfile
 from .chemistry import PROFILE as CHEMISTRY
-from .synthesis import PROFILE as SYNTHESIS
+from .synthesis import PROFILE as SYNTHESIS, QUESTION as SYNTHESIS_QUESTION
 from .biology import PROFILE as BIOLOGY
 from .experimental_physics import PROFILE as PHYSICS
+
+# Fixed ledger policy. Operator-installed manifests cannot change eligibility.
+BINARY_BALLOTS = MappingProxyType({SYNTHESIS.profile_id: SYNTHESIS_QUESTION})
 
 GENERIC = MeasurementProfile(
     profile_id="generic.measurement@1", domain="measurement",

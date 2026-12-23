@@ -1,9 +1,13 @@
 """Signed descriptions of proposed synthesis routes. References are opaque."""
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from ..graph import MAX_NODES, identifier
 from ..wire import digest, require
 from .base import fields, text
+
+
+OUTCOMES = MappingProxyType({"met": "support", "missed": "oppose", "inconclusive": "inconclusive"})
 
 
 def _materials(values):
@@ -51,9 +55,8 @@ class SynthesisRoute:
             return
         fields(observation, "context_sha256 result")
         require(observation["context_sha256"] == digest(context), "report for a different route")
-        outcomes = {"met": "support", "missed": "oppose", "inconclusive": "inconclusive"}
         result = observation["result"]
-        require(type(result) is str and result in outcomes and outcomes[result] == outcome,
+        require(type(result) is str and result in OUTCOMES and OUTCOMES[result] == outcome,
                 "reported result and evidence outcome disagree")
 
 

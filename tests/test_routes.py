@@ -1,11 +1,13 @@
 import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scp.core import Agent, Ledger
 from scp.profiles.synthesis import PROFILE, route_claim
 from scp.wire import PROFILE_VERSION, ProtocolError, digest, make_event
+from scripts.routes import parse, read_route, run
 
 
 def example(name="a"):
@@ -103,3 +105,45 @@ class RouteTests(unittest.TestCase):
             restored.append(event)
         for cid in (self.a, self.b):
             self.assertEqual(restored.consensus(cid), self.ledger.consensus(cid))
+
+
+class RouteClientTests(unittest.TestCase):
+    def test_ambiguous_files_rejected_before_network(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "route.json")
+            for raw in (b'{"a":1,"a":2}', b'{"a":{"b":0,"b":1}}', b'{"a":1.5}',
+                        b'{"a":NaN}', b'{"a":9223372036854775808}', b'[]', b'\xff'):
+                with self.subTest(raw=raw), self.assertRaises(ValueError):
+                    path.write_bytes(raw)
+                    run(parse(["publish", "unused.key", str(path)]), self.fail)
+
+    def test_route_identity_before_signing(self):
+        payload = route_claim(example())
+        cid = digest({"version": PROFILE_VERSION, "claim": payload})
+        response = {**payload, "claim_id": cid, "profile_id": PROFILE.profile_id,
+                    "wire_version": PROFILE_VERSION}
+        self.assertEqual(read_route(lambda _: response, cid), response)
+        for key in response:
+            with self.subTest(key=key), self.assertRaises(ProtocolError):
+                read_route(lambda _: {**response, key: "changed"}, cid)
+        with self.assertRaises(ProtocolError):
+            read_route(lambda _: {**response, "context": example("b")}, cid)
+
+    def test_wrong_identity_sequence_or_receipt(self):
+        with TemporaryDirectory() as folder:
+            key = str(Path(folder, "signer.key"))
+            public = run(parse(["keygen", "signer", key]))
+            args = parse(["publish", key, "examples/routes/lab-a.json"])
+            for change in ({"last_sequence": True}, {"last_sequence": -1}, {"signer": "other"},
+                           {"public_key": "0"*64}):
+                with self.subTest(change=change), self.assertRaises(ProtocolError):
+                    run(args, lambda _: {**public, "last_sequence": 0, **change})
+
+            def call(path, event=None):
+                if event is None:
+                    return {**public, "last_sequence": 0}
+                self.assertEqual(path, "/v1/events")
+                return {"event_id": digest(event), "result_id": "0"*64}
+
+            with self.assertRaisesRegex(ProtocolError, "unconfirmed submission"):
+                run(args, call)
