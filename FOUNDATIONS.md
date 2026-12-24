@@ -89,3 +89,20 @@ The report ID is a deterministic integrity/content identifier, not a cryptograph
 ## 5. Extension boundary
 
 Independent numerical/domain modules should validate quantities/observations, and planners can emit these generic witness objects. A future SAT/SMT planner could search for orderings, resource assignments or compatible contracts, then use this checker to validate its finite candidate witness. Future work could add typed relation predicates, authenticated artifact objects, proof certificates from external formal solvers, richer uncertainty representations, and empirical state-update events. These are not implemented by this release. The checker uses pure deterministic Python exact arithmetic and graph algorithms. It does not query a laboratory, generate a chemical synthesis route, or execute any action.
+
+
+## 6. Exploratory domain-specific integration (non-normative)
+
+The following proposal is retained as application-level design material. Full domain-specific representations and synthesis planning are outside the core information-exchange and reputation protocol; the finite abstract witness checker described above is implemented.
+
+### Proposed domain-specific synthesis-plan certificate (not implemented)
+
+Natural sciences differ from mathematics because observations are uncertain and actions consume physical resources. A state contains batch-indexed resource intervals, instruments, permissions and observations. A domain-specific reaction contract describes input/output identities, consumed and produced resource bounds, applicability predicates, observation gates, uncertainty and evidence identifiers. Contract facts must be typed, provenance-linked, scoped and versioned. Unverified reactions are hypotheses, not rewrite axioms. A plan is a directed acyclic dependency graph of contracts, resource transfers and measurement/approval gates; mutually exclusive branches and shared intermediate material must not be double-counted. The start is a manifest of observed and externally available material, not a magical list of all known compounds. The goal is a measurable acceptance predicate rather than a name.
+
+Each proposed node carries an evidence context and the checks the independent verifier is asked to perform. A SAT/SMT back-end can discharge logical obligations such as unit compatibility, nonnegative inventory, resource balance (including accounted streams), capacity and time constraints, graph acyclicity, and specified invariants under declared bounds. A solver cannot prove reaction feasibility merely from atom balance or valid graph syntax. A certificate separates verified obligations, counterexamples, assumptions, open uncertainties and policy blocks. A route may be logically valid while empirical feasibility remains unknown. Physical measurements update the state through separate observation events; failed experiments are first-class records. Plans should be recomputed after observations rather than treating prediction as observation. Correlated uncertainties must not be multiplied as if independent.
+
+Independent validation should be fail-closed for missing or incompatible critical data. Human/qualified lab review and relevant safety policies are external prerequisites. Do not include executable or sensitive chemical instructions in an unrestricted public claim graph; access-controlled details require appropriate review.
+
+### Relevant interoperability
+
+Open Reaction Database (https://open-reaction-database.org/) provides reaction records and experimental provenance. RDKit (https://www.rdkit.org/) provides molecular representations; AiZynthFinder (https://github.com/MolecularAI/aizynthfinder) provides retrosynthetic planning with a stock abstraction. XDL/Chemputer work (DOI 10.1126/science.abc2986) provides executable protocol representation. SCP proposes an evidence and trust layer that could interoperate with such tools; it does not claim to replace them or establish novelty over all prior art. A broader literature/standards survey is needed.
