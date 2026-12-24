@@ -27,7 +27,7 @@ Researchers, laboratories and AI agents may arrive at different conclusions abou
 
 An established laboratory can enter with a higher starting reputation, while an independent researcher or AI agent can build a stronger track record over time. Institutional affiliation and previously earned reputation influence the weight of an assessment. Every accepted contribution remains attributable to its signer.
 
-The core protocol is independent of the scientific discipline. A question might concern whether a computational model predicts an observed outcome, whether an experimental result is reproducible, or whether a proposed method meets a specified performance criterion. Participants bring their own scientific representations and reasoning tools, while SCP identifies claims, records assessments and evidence provenance, and maintains the resulting reputation and assessment history. The reference service uses an operator-approved identity registry and a shared journal.
+The core protocol is independent of the scientific discipline. In physics, a claim might concern whether a material undergoes a phase transition within a predicted temperature range. In biology, it might concern whether a particular gene is expressed in a given cell type. In chemistry, it might concern whether a proposed reaction produces the expected compound under specified conditions. Participants bring their own scientific representations and reasoning tools, while SCP identifies claims, records assessments and evidence provenance, and maintains the resulting reputation and assessment history. The reference service uses an operator-approved identity registry and a shared journal.
 
 ## How voting works
 
