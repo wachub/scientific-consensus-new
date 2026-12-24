@@ -17,7 +17,7 @@ from scp.core import digest, make_event, VERSION, PROFILE_VERSION
 from scp.profiles import ProfileRegistry
 from scp.profiles.examples import synthetic_claim, synthetic_observation
 from scp.plan_examples import synthetic_plan
-from scp.wire import digest as wire_digest
+from scp.wire import digest as wire_digest, make_enrollment
 from scp.store import PostgresStore
 
 ADMIN_DSN = os.getenv("SCP_TEST_DATABASE_URL")
@@ -41,7 +41,7 @@ class DatabaseTests(unittest.TestCase):
             for command in [
                 "GRANT USAGE ON SCHEMA scp TO {}",
                 "GRANT SELECT ON scp.schema_version TO {}",
-                "GRANT SELECT, INSERT ON scp.agents, scp.events TO {}",
+                "GRANT SELECT, INSERT ON scp.agents, scp.revocations, scp.events TO {}",
                 "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA scp TO {}",
             ]:
                 c.execute(sql.SQL(command).format(sql.Identifier(cls.role)))
@@ -67,8 +67,7 @@ class DatabaseTests(unittest.TestCase):
     def register(self, name, roles=(), prior=None, group=None):
         signer = name + "-" + self.suffix
         key = Ed25519PrivateKey.generate()
-        payload = {"signer": signer, "public_key": key.public_key().public_bytes_raw().hex(),
-                   "control_group": group or signer, "roles": list(roles), "prior_bps": prior or {}}
+        payload = make_enrollment(key, signer, group or signer, roles, prior)
         r = self.client.post("/v1/agents", json=payload, headers={"Authorization": "Bearer "+TOKEN})
         self.assertEqual(r.status_code, 201, r.text)
         self.keys[signer] = key
@@ -92,11 +91,71 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.client.post("/v1/agents", json=p).status_code, 401)
         headers = {"Authorization": "Bearer "+TOKEN}
         self.assertEqual(self.client.post("/v1/agents", json=p, headers=headers).status_code, 200)
-        self.assertEqual(self.client.post("/v1/agents", json={**p,"control_group":"other"}, headers=headers).status_code, 409)
-        self.assertEqual(self.client.post("/v1/agents", json={**p,"signer":"different"}, headers=headers).status_code, 409)
+        for updated in ({"control_group":"other"}, {"signer":"different"}, {"roles":["resolver"]},
+                        {"prior_bps":{"measurement":7000}}, {"proof":"00"*64}):
+            with self.subTest(updated=updated):
+                self.assertEqual(self.client.post("/v1/agents", json={**p,**updated}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.post("/v1/agents", json=make_enrollment(self.keys[s],s,"other"), headers=headers).status_code, 409)
+        self.assertEqual(self.client.post("/v1/agents", json=make_enrollment(self.keys[s],"different",s), headers=headers).status_code, 409)
+        self.assertEqual(self.client.post("/v1/agents", json={k:v for k,v in p.items() if k!="proof"}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.get("/v1/agents/"+s).json()["proof"], p["proof"])
         self.assertEqual(self.client.get("/v1/agents/"+s).json()["last_sequence"], 0)
         self.assertEqual(self.client.get("/health/ready").status_code, 200)
         self.assertEqual(self.client.get("/v1/agents/nonexistent").status_code, 404)
+
+    def test_revocation_is_durable_serialized_and_preserves_history(self):
+        a,p = self.register("revoked")
+        cid,event = self.propose(a)
+        headers = {"Authorization":"Bearer "+TOKEN}
+        path = "/v1/agents/"+a+"/revoke"
+        self.assertEqual(self.client.post(path).status_code,401)
+        first = self.client.post(path,headers=headers)
+        self.assertEqual(first.status_code,200,first.text)
+        self.assertTrue(first.json()["created"])
+        self.assertFalse(self.client.post(path,headers=headers).json()["created"])
+        self.assertEqual(self.client.post("/v1/agents",json=p,headers=headers).status_code,200)
+        next_event = make_event(self.keys[a],a,2,"forecast",{"claim_id":cid,"p_bps":9000,"evidence_ids":[]})
+        with TestClient(create_app(PostgresStore(self.app_dsn),TOKEN)) as restarted:
+            self.assertEqual(restarted.post("/v1/events",json=next_event).status_code,422)
+            self.assertEqual(restarted.post("/v1/events",json=event).status_code,200)
+            self.assertEqual(restarted.get("/v1/agents/"+a).json()["revocation"]["last_sequence"],1)
+            self.assertEqual(restarted.get("/v1/claims/"+cid).status_code,200)
+        self.assertEqual(self.client.post("/v1/agents/not-a-signer/revoke",headers=headers).status_code,404)
+
+    def test_revocation_races_with_submission(self):
+        a,_ = self.register("revocation-race")
+        cid,_ = self.propose(a)
+        event=make_event(self.keys[a],a,2,"forecast",{"claim_id":cid,"p_bps":9000,"evidence_ids":[]})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            vote=pool.submit(self.client.post,"/v1/events",json=event)
+            revoke=pool.submit(self.client.post,"/v1/agents/"+a+"/revoke",headers={"Authorization":"Bearer "+TOKEN})
+            self.assertEqual(revoke.result().status_code,200)
+            result=vote.result()
+        self.assertIn(result.status_code,(201,422))
+        agent=self.client.get("/v1/agents/"+a).json()
+        self.assertEqual(agent["revocation"]["last_sequence"],2 if result.status_code==201 else 1)
+        self.assertEqual(self.client.get("/v1/claims/"+cid).status_code,200)
+
+    def test_retrospective_votes_are_not_reputation_credit_after_restart(self):
+        a,_=self.register("before"); b,_=self.register("after")
+        l,_=self.register("lab",["evidence"]); c,_=self.register("review",["curator"])
+        r,_=self.register("adjudicator",["resolver"])
+        cid,_=self.propose(a,"disclosure cutoff")
+        self.send(a,"forecast",{"claim_id":cid,"p_bps":9000,"evidence_ids":[]})
+        eid,_=self.send(l,"evidence",{"claim_id":cid,"kind":"empirical","outcome":"support",
+                                    "artifact_sha256":digest(cid),"roots":["synthetic"]})
+        self.send(b,"forecast",{"claim_id":cid,"p_bps":10000,"evidence_ids":[eid]})
+        self.send(c,"review",{"evidence_id":eid,"accept":True})
+        self.send(r,"resolution",{"claim_id":cid,"outcome":True,"evidence_id":eid})
+        with TestClient(create_app(PostgresStore(self.app_dsn),TOKEN)) as restarted:
+            claim=restarted.get("/v1/claims/"+cid).json()
+            self.assertEqual(claim["forecast_credit"],{"open":False,"prospective":1,"retrospective":1})
+            self.assertEqual(claim["forecast_cutoff"]["evidence_id"],eid)
+            self.assertAlmostEqual(claim["forecast_cutoff"]["consensus"]["score"],.9)
+            self.assertEqual(claim["resolution"]["credited_forecasts"],1)
+            self.assertEqual(claim["resolution"]["retrospective_forecasts"],1)
+            self.assertEqual(restarted.get("/v1/agents/"+b+"/reputation?domain=measurement").json()["adjudicated_forecasts"],0)
+            self.assertAlmostEqual(restarted.get("/v1/agents/"+a+"/reputation?domain=measurement").json()["reputation"],.598)
 
     def test_signed_events_exact_retry_and_rollback(self):
         a, _ = self.register("rollback")
@@ -138,7 +197,7 @@ class DatabaseTests(unittest.TestCase):
             r = self.client.post("/v1/agents", headers=headers,
                                  json={"signer": name, "public_key": a["public_key"],
                                        "control_group": a["group"], "roles": a["roles"],
-                                       "prior_bps": a["prior_bps"]})
+                                       "prior_bps": a["prior_bps"], "proof":a["proof"]})
             self.assertEqual(r.status_code, 201, r.text)
         # First claim + nine observed site ranges and their reviews, then
         # one disclosed copy/review. All 21 are authentic demo envelopes.
@@ -253,7 +312,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(seen,sorted(set(seen)))
         self.assertTrue(seen)
         for statement in ("DELETE FROM scp.events", "UPDATE scp.agents SET control_group='bad'",
-                          "TRUNCATE scp.events"):
+                          "TRUNCATE scp.events", "DELETE FROM scp.revocations"):
             with psycopg.connect(self.app_dsn) as db:
                 with self.assertRaises(psycopg.errors.InsufficientPrivilege):
                     db.execute(statement)

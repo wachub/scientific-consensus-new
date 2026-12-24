@@ -15,11 +15,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from .core import Agent, Ledger, ProtocolError, canonical, event_id, require
 from .profiles import default_profiles
 from .plans import verify_plan
-from .wire import digest
+from .wire import digest, enrollment_message, verify_signature, MAX_SEQUENCE
 
 LOCK_KEY = 7362710924031
 MAX_ENVELOPE_BYTES = 65536
-MAX_SEQUENCE = 2**63 - 1
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -42,7 +41,7 @@ class StorageIntegrityError(RuntimeError):
 
 def enrollment(payload):
     require(type(payload) is dict and set(payload) == {
-        "signer", "public_key", "control_group", "roles", "prior_bps"
+        "signer", "public_key", "control_group", "roles", "prior_bps", "proof"
     }, "invalid enrollment fields")
     for k in ("signer", "control_group"):
         require(type(payload[k]) is str and IDENTIFIER.fullmatch(payload[k]), f"invalid {k}")
@@ -54,8 +53,10 @@ def enrollment(payload):
     priors = payload["prior_bps"]
     require(type(priors) is dict and len(priors) <= 64, "invalid prior map")
     require(all(type(k) is str and 0 < len(k) <= 128 and "\x00" not in k for k in priors), "invalid prior domain")
-    Agent(Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)),
-          payload["control_group"], frozenset(roles), priors)
+    agent = Agent(Ed25519PublicKey.from_public_bytes(bytes.fromhex(key)),
+                  payload["control_group"], frozenset(roles), priors)
+    registration = {k: v for k, v in payload.items() if k != "proof"}
+    verify_signature(agent.key, payload["proof"], enrollment_message(registration))
     return {**payload, "roles": sorted(roles)}
 
 
@@ -87,16 +88,17 @@ class PostgresStore:
     def ready(self):
         with self._tx() as c:
             row = c.execute("SELECT version FROM scp.schema_version").fetchall()
-            if row != [{"version": 1}]:
+            if row != [{"version": 2}]:
                 raise StorageIntegrityError("unsupported database schema version")
             c.execute("SELECT signer FROM scp.agents LIMIT 1")
             c.execute("SELECT position FROM scp.events LIMIT 1")
+            c.execute("SELECT signer FROM scp.revocations LIMIT 1")
 
     def enroll(self, payload):
         payload = enrollment(payload)
         with self._tx(write=True) as c:
             row = c.execute(
-                "SELECT signer, public_key, control_group, roles, prior_bps "
+                "SELECT signer, public_key, control_group, roles, prior_bps, proof "
                 "FROM scp.agents WHERE signer=%s OR public_key=%s",
                 (payload["signer"], payload["public_key"])).fetchall()
             if row:
@@ -106,15 +108,26 @@ class PostgresStore:
             count = c.execute("SELECT count(*) AS n FROM scp.agents").fetchone()["n"]
             if count >= self.max_agents:
                 raise Capacity("agent capacity reached")
-            c.execute("INSERT INTO scp.agents (signer,public_key,control_group,roles,prior_bps) "
-                      "VALUES (%s,%s,%s,%s,%s)", (payload["signer"],payload["public_key"],
-                       payload["control_group"],Jsonb(payload["roles"]),Jsonb(payload["prior_bps"])))
+            c.execute("INSERT INTO scp.agents (signer,public_key,control_group,roles,prior_bps,proof) "
+                      "VALUES (%s,%s,%s,%s,%s,%s)", (payload["signer"],payload["public_key"],
+                       payload["control_group"],Jsonb(payload["roles"]),Jsonb(payload["prior_bps"]),payload["proof"]))
             return True
+
+    def revoke(self, signer):
+        with self._tx(write=True) as c:
+            if not c.execute("SELECT 1 FROM scp.agents WHERE signer=%s", (signer,)).fetchone():
+                raise Missing("unknown agent")
+            seq = c.execute("SELECT coalesce(max(seq),0) AS n FROM scp.events WHERE signer=%s",
+                            (signer,)).fetchone()["n"]
+            row = c.execute(
+                "INSERT INTO scp.revocations (signer,last_sequence) VALUES (%s,%s) "
+                "ON CONFLICT (signer) DO NOTHING RETURNING signer", (signer,seq)).fetchone()
+            return row is not None
 
     def _replay(self, c):
         try:
             registry = {}
-            for row in c.execute("SELECT signer,public_key,control_group,roles,prior_bps FROM scp.agents ORDER BY signer"):
+            for row in c.execute("SELECT signer,public_key,control_group,roles,prior_bps,proof FROM scp.agents ORDER BY signer"):
                 a = enrollment(row)
                 registry[a["signer"]] = Agent(
                     Ed25519PublicKey.from_public_bytes(bytes.fromhex(a["public_key"])),
@@ -127,6 +140,9 @@ class PostgresStore:
                     any(event[k] != row[k] for k in ("signer","seq","kind")) or
                     ledger.append(event) != row["result_id"]):
                     raise StorageIntegrityError("stored event does not match its metadata")
+            for row in c.execute("SELECT signer,last_sequence FROM scp.revocations"):
+                if ledger.seq.get(row["signer"],0) != row["last_sequence"]:
+                    raise StorageIntegrityError("revoked identity journal exceeds or differs from cutoff")
             return ledger
         except (ValueError, KeyError, TypeError, RecursionError) as exc:
             raise StorageIntegrityError("stored registry or ledger failed verification") from exc
@@ -152,6 +168,8 @@ class PostgresStore:
             # Do not permit a different event at an already occupied signer/sequence.
             # Core still verifies all signatures, payloads and scientific semantics.
             result = ledger.append(event)
+            require(not c.execute("SELECT 1 FROM scp.revocations WHERE signer=%s",
+                                  (event["signer"],)).fetchone(), "signer is revoked")
             row = c.execute(
                 "INSERT INTO scp.events (event_id,result_id,signer,seq,kind,envelope) "
                 "VALUES (%s,%s,%s,%s,%s,%s) RETURNING position,event_id,result_id",
@@ -160,13 +178,15 @@ class PostgresStore:
 
     def agent(self, signer):
         with self._tx() as c:
-            row = c.execute("SELECT signer,public_key,control_group,roles,prior_bps "
+            row = c.execute("SELECT signer,public_key,control_group,roles,prior_bps,proof "
                             "FROM scp.agents WHERE signer=%s", (signer,)).fetchone()
             if not row:
                 raise Missing("unknown agent")
             seq = c.execute("SELECT coalesce(max(seq),0) AS n FROM scp.events WHERE signer=%s",
                             (signer,)).fetchone()["n"]
-            return {**row, "last_sequence": seq}
+            revoked = c.execute("SELECT last_sequence,revoked_at FROM scp.revocations WHERE signer=%s",
+                                (signer,)).fetchone()
+            return {**row, "last_sequence": seq, "revocation": revoked}
 
     def claim(self, cid):
         with self._tx() as c:
@@ -176,6 +196,11 @@ class PostgresStore:
             return {"claim_id": cid, **ledger.claims[cid],
                     "wire_version": ledger.claim_versions[cid], "profile_id": ledger.claim_profiles[cid],
                     "consensus": ledger.consensus(cid),
+                    "forecast_credit": {
+                        "open": cid not in ledger.forecast_cutoffs and cid not in ledger.resolutions,
+                        "prospective": len(ledger.credit_forecasts.get(cid,set())),
+                        "retrospective": len(ledger.forecasts.get(cid,{}))-len(ledger.credit_forecasts.get(cid,set()))},
+                    "forecast_cutoff": ledger.forecast_cutoffs.get(cid),
                     "resolution": ledger.resolutions.get(cid)}
 
     def reputation(self, signer, domain, profile_id=None):

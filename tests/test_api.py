@@ -29,6 +29,10 @@ class ContractStub:
             raise self.error
         return True
 
+    def revoke(self, signer):
+        self.payloads.append(signer)
+        return True
+
     def submit(self, event):
         if self.error:
             raise self.error
@@ -113,7 +117,7 @@ class TransportTests(unittest.TestCase):
         self.assertIn("requestBody",schema["paths"]["/v1/plans/check"]["post"])
 
     def test_health_pagination_docs(self):
-        self.assertEqual(self.client.get("/health/ready").json(),{"status":"ready","schema_version":1})
+        self.assertEqual(self.client.get("/health/ready").json(),{"status":"ready","schema_version":2})
         self.assertEqual(self.client.get("/v1/events",params={"limit":1001}).status_code,422)
         self.assertEqual(self.client.get("/v1/events",params={"after":-1}).status_code,422)
         self.assertEqual(self.client.get("/v1/events",params={"after":5,"limit":3}).json()["next_after"],6)
@@ -141,7 +145,7 @@ class AccessControlTests(unittest.TestCase):
             ("GET","/v1/claims/known"), ("GET","/v1/agents/known"),
             ("GET","/v1/agents/known/reputation?domain=measurement"),
             ("POST","/v1/events"), ("POST","/v1/plans/check"),
-            ("POST","/v1/agents"), ("GET","/openapi.json"),
+            ("POST","/v1/agents"), ("POST","/v1/agents/known/revoke"), ("GET","/openapi.json"),
         ]:
             with self.subTest(path=path):
                 response = self.client.request(method, path)
@@ -157,7 +161,9 @@ class AccessControlTests(unittest.TestCase):
         self.assertEqual(self.client.post("/v1/plans/check",json=synthetic_plan(),headers=self.member).status_code,200)
         self.assertEqual(self.client.post("/v1/agents",json={"signer":"new"},headers=self.member).status_code,403)
         self.assertEqual(self.client.post("/v1/agents",json={"signer":"new"},headers=self.admin).status_code,201)
-        self.assertEqual(self.store.payloads,[{}, {"signer":"new"}])
+        self.assertEqual(self.client.post("/v1/agents/new/revoke",headers=self.member).status_code,403)
+        self.assertEqual(self.client.post("/v1/agents/new/revoke",headers=self.admin).status_code,200)
+        self.assertEqual(self.store.payloads,[{}, {"signer":"new"}, "new"])
 
     def test_malformed_or_duplicate_credentials_and_spoofed_headers(self):
         for headers in [

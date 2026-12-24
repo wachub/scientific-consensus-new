@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scripts.client_auth import read_settings, setting, validate_base, client_opener
 from scp.core import digest, make_event, VERSION, PROFILE_VERSION
+from scp.wire import make_enrollment
 from scp.profiles.examples import EXAMPLES, synthetic_claim, synthetic_observation
 from scp.quantities import DEFAULT_UNITS, exact, render
 
@@ -48,9 +49,8 @@ def main():
     roles = {"lab1":["evidence"],"lab2":["evidence"],"curator":["curator"],"resolver":["resolver"]}
     seq = dict.fromkeys(names, 0)
     for name in names:
-        call("/v1/agents",{"signer":signers[name],"public_key":keys[name].public_key().public_bytes_raw().hex(),
-             "control_group":signers[name],"roles":roles.get(name,[]),
-             "prior_bps":{claim["domain"]:7000} if name=="institution" else {}},admin=True)
+        call("/v1/agents",make_enrollment(keys[name],signers[name],signers[name],
+             roles.get(name,[]),{claim["domain"]:7000} if name=="institution" else {}),admin=True)
 
     def send(name, kind, payload):
         event = make_event(keys[name],signers[name],seq[name]+1,kind,payload,version=version)

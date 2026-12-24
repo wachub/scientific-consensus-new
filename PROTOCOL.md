@@ -2,7 +2,7 @@
 
 Status: draft 0.1.0. Normative requirements use MUST / SHOULD / MAY. The reference implementation exercises the claim/evidence/reputation layer; the proposed synthesis layer and distributed deployment are not implemented.
 
-> The original v0.1 semantics below remain supported. Service v0.3 introduced opt-in [versioned scientific profiles](SCIENTIFIC_PROFILES.md) through wire v0.2, including typed observations and explicit inconclusive evidence. Service v0.4 adds [shared scientific foundations](FOUNDATIONS.md) with a bounded resource/fact certificate checker and exact unit registry.
+> The original v0.1 event format remains supported. Service v0.4.2 tightens key enrollment and reputation eligibility as specified in [authentication and voting](AUTHENTICATION_AND_VOTING.md). Service v0.3 introduced opt-in [versioned scientific profiles](SCIENTIFIC_PROFILES.md) through wire v0.2, including typed observations and explicit inconclusive evidence. Service v0.4 adds [shared scientific foundations](FOUNDATIONS.md) with a bounded resource/fact certificate checker and exact unit registry.
 
 ## 1. Goal and non-goal
 
@@ -27,7 +27,7 @@ A deployment MUST verify credential chains or equivalent external attestations, 
 
 ## 4. Events and ledger
 
-A deterministic projection of an append-only authenticated ledger builds the scientific state. Every event has a protocol version, signer, monotonically increasing per-signer sequence, event kind, payload and signature. Events have content IDs. The projection rejects unknown identities, malformed signatures, replay/out-of-order sequence, references to missing objects and duplicate votes or outcomes. A failed event does not consume a sequence number. A single agent may submit only one forecast per claim version in v0.1; later versions can implement append-only supersession. Production deployments also need authenticated checkpoints, timestamps, key rotation, durable storage, forks/conflict resolution and confidentiality/access controls; the current reference ledger is not a Byzantine consensus implementation.
+A deterministic projection of an append-only authenticated ledger builds the scientific state. Every event has a protocol version, signer, monotonically increasing per-signer sequence, event kind, payload and signature. Events have content IDs. The projection rejects unknown identities, malformed signatures, replay/out-of-order sequence, references to missing objects and duplicate votes or outcomes. A failed event does not consume a sequence number. A single agent may submit only one forecast per claim version in v0.1; later versions can implement append-only supersession. Production deployments also need authenticated checkpoints, key rotation, forks/conflict resolution and finer confidentiality/access controls; the current reference ledger is not a Byzantine consensus implementation.
 
 Event kinds: claim, forecast, evidence, review, resolution. See WIRE_FORMAT.md. Query APIs expose current claims, dependency status, evidence graph, forecasts, reputation and unresolved issues.
 
@@ -35,7 +35,7 @@ Event kinds: claim, forecast, evidence, review, resolution. See WIRE_FORMAT.md. 
 
 ### 5.1 Reputation
 
-Reputation is scoped to (identity, domain), and updated only by independently adjudicated forecast outcomes. Reputation is not updated by conforming to the prevailing vote. Let the registry assign a prior mean m between 0.4 and 0.7 and an effective sample mass k=4. A newcomer has m=0.5; the upper bound on institutional priors prevents credentials from overwhelming actual evidence.
+Reputation is scoped to (identity, domain), and updated only by independently adjudicated prospective forecast outcomes. A prospective forecast MUST precede the first decisive empirical report for the claim in journal order, whether or not that report has been reviewed. Subsequent votes before resolution remain visible but MUST NOT earn credit. The resolver, selected evidence producer and accepting curator MUST belong to three distinct control groups, independent of all prospective forecast groups. The cutoff consensus snapshot is recorded before outcome disclosure. Reputation is not updated by conforming to the prevailing vote. Let the registry assign a prior mean m between 0.4 and 0.7 and an effective sample mass k=4. A newcomer has m=0.5; the upper bound on institutional priors prevents credentials from overwhelming actual evidence.
 
 For a forecast p and independently adjudicated binary outcome y, credit is s = 1 - (p-y)^2 (one minus Brier loss). Record both the score and event IDs. The posterior-style running average is
 
@@ -63,7 +63,7 @@ Independent validation should be fail-closed for missing or incompatible critica
 
 ## 7. Threat model and governance
 
-Threats: key theft, Sybil keys, colluding institutions, hidden common data sources, fabricated or selectively reported experiments, data poisoning, conflict-of-interest review, credential concentration, selective forecasting and strategic reporting. Controls: signature verification, registry and group attestation, lineage deduplication, pre-registration, immutable audit trails, independent curators and adjudicators, domain-scoped reputation, bounded priors, evidence-first status, explicit uncertainty, revocation/correction in a future deployment. Trust assumptions and residual exposure MUST be documented. The prototype does not solve institutional collusion or verify external artifact contents automatically; it trusts registry classification and the independent authorized curator. Cryptographic integrity is not evidence of physical truth.
+Threats: key theft, Sybil keys, colluding institutions, hidden common data sources, fabricated or selectively reported experiments, data poisoning, conflict-of-interest review, credential concentration, selective forecasting and strategic reporting. Controls: signature verification, registry and group attestation, lineage deduplication, pre-registration, immutable audit trails, independent curators and adjudicators, domain-scoped reputation, bounded priors, evidence-first status, explicit uncertainty, permanent administrative key revocation, and correction in a future deployment. Trust assumptions and residual exposure MUST be documented. The prototype does not solve institutional collusion or verify external artifact contents automatically; it trusts registry classification and the independent authorized curator. Cryptographic integrity is not evidence of physical truth.
 
 Governance proposals require published, versioned policy IDs; threshold changes must not silently rewrite historical status. An appeal can attach counterevidence; production correction events preserve the disputed record and recompute scores as necessary. Replicas eventually exchange signed envelopes and may independently replay them against the same registry/policy checkpoint. Network transport, Byzantine ordering, fork handling, distributed registry trust and policy governance are explicitly outside the current prototype.
 

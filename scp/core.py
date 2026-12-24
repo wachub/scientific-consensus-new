@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 from collections import defaultdict
 import json
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from cryptography.exceptions import InvalidSignature
 
 from .wire import VERSION, PROFILE_VERSION, HEX64, ProtocolError, require, canonical, digest, event_id, make_event
 from .profiles import default_profiles
+from .wire import valid_public_key, verify_signature
 
 def _fields(p, names):
     require(type(p) is dict and set(p) == set(names.split()), 'invalid payload fields')
@@ -31,6 +31,7 @@ class Agent:
     def __post_init__(self):
         require(_s(self.group), 'missing control group')
         require(isinstance(self.key, Ed25519PublicKey), 'invalid key type')
+        require(valid_public_key(self.key.public_bytes_raw()), 'invalid Ed25519 public key')
         require(set(self.roles) <= {'evidence','curator','resolver'}, 'unknown role')
         require(all(_s(k) and type(v) is int and 4000 <= v <= 7000 for k,v in self.prior_bps.items()), 'invalid prior')
 
@@ -48,6 +49,10 @@ class Ledger:
         self.events = {}
         self.claims = {}
         self.forecasts = defaultdict(dict)
+        # Retrospective assessments still participate in consensus, but only
+        # predictions before any decisive empirical report earn reputation.
+        self.credit_forecasts = defaultdict(set)
+        self.forecast_cutoffs = {}
         self.evidence = {}
         self.reviews = {}
         self.resolutions = {}
@@ -67,7 +72,6 @@ class Ledger:
 
     def append(self, event):
         _fields(event,'version signer seq kind payload signature')
-        unsigned = {k:v for k,v in event.items() if k!='signature'}
         # Freeze by canonical round-trip, avoiding mutation by caller after verification.
         event = json.loads(canonical(event))
         unsigned = {k:v for k,v in event.items() if k!='signature'}
@@ -77,13 +81,7 @@ class Ledger:
         require(_s(signer) and signer in self.registry, 'unknown signer')
         require(type(seq) is int and seq==self.seq.get(signer,0)+1, 'replay or out-of-order sequence')
         require(type(kind) is str and kind in {'claim','forecast','evidence','review','resolution'}, 'unknown event kind')
-        try:
-            sig=bytes.fromhex(event['signature'])
-            self.registry[signer].key.verify(sig, canonical(unsigned))
-        except (ValueError, TypeError, InvalidSignature) as exc:
-            raise ProtocolError('invalid signature') from exc
-        # Require lowercase, canonical hex encoding (otherwise malleable event IDs).
-        require(event['signature']==sig.hex(), 'noncanonical signature')
+        verify_signature(self.registry[signer].key, event['signature'], unsigned)
         eid=event_id(event)
         actor=self.registry[signer]
         if kind=='claim':
@@ -111,6 +109,8 @@ class Ledger:
             require(_strings(p['evidence_ids']), 'invalid evidence list')
             require(all(x in self.evidence and self.evidence[x]['claim_id']==cid for x in p['evidence_ids']), 'missing or unrelated evidence')
             self.forecasts[cid][signer]={**p,'event_id':eid}
+            if cid not in self.forecast_cutoffs:
+                self.credit_forecasts[cid].add(signer)
             result=eid
         elif kind=='evidence':
             _fields(p,'claim_id kind outcome artifact_sha256 roots observation' if version==PROFILE_VERSION else 'claim_id kind outcome artifact_sha256 roots')
@@ -125,6 +125,11 @@ class Ledger:
                 profile=self.profiles.resolve(self.claim_profiles[cid],self.claims[cid]['domain'])
                 profile.validate_evidence(json.loads(canonical(self.claims[cid]['context'])),
                                           p['kind'],p['outcome'],json.loads(canonical(p['observation'])))
+            # Freeze the prospective assessment just before the first outcome
+            # disclosure, even if review is pending or later rejects the report.
+            if (cid not in self.forecast_cutoffs and p['kind']=='empirical'
+                    and p['outcome'] in ('support','oppose')):
+                self.forecast_cutoffs[cid]={'evidence_id':eid,'consensus':self.consensus(cid)}
             self.evidence[eid]={**p,'producer':signer}
             result=eid
         elif kind=='review':
@@ -144,18 +149,20 @@ class Ledger:
             # For a Bernoulli true/false outcome, conflicting reviewed observations
             # are conservatively deferred, not settled by a majority vote.
             require(not any(v['claim_id']==cid and v['kind']=='empirical' and self.reviews.get(k,{}).get('accept') is True and v['outcome'] in ('support','oppose') and (v['outcome']=='support')!=p['outcome'] for k,v in self.evidence.items()),'conflicting evidence requires adjudication outside prototype')
-            forecasts=self.forecasts.get(cid,{})
+            forecasts={a:f for a,f in self.forecasts.get(cid,{}).items() if a in self.credit_forecasts.get(cid,set())}
             fg={self.registry[a].group for a in forecasts}
             eg=self.registry[e['producer']].group
             cg=self.registry[self.reviews[p['evidence_id']]['reviewer']].group
-            require(actor.group!=eg and actor.group not in fg and eg not in fg and cg not in fg,'outcome not independent of forecasters')
+            require(len({actor.group,eg,cg})==3 and not ({actor.group,eg,cg} & fg),'outcome not independently adjudicated')
             domain=self.claims[cid]['domain']
             snapshot=self.consensus(cid)
             for a,f in forecasts.items():
                 credit=1-(f['p_bps']/10000-int(p['outcome']))**2
                 profile_id=self.claim_profiles[cid]
                 self._score_history(a,domain,profile_id).append({'forecast_id':f['event_id'],'resolution_id':eid,'prior_reputation':self.reputation(a,domain,profile_id),'credit':credit})
-            self.resolutions[cid]={**p,'event_id':eid,'pre_resolution_snapshot':snapshot}
+            self.resolutions[cid]={**p,'event_id':eid,'pre_resolution_snapshot':snapshot,
+                                   'credited_forecasts':len(forecasts),
+                                   'retrospective_forecasts':len(self.forecasts.get(cid,{}))-len(forecasts)}
             result=eid
         self.events[eid]=event
         self.seq[signer]=seq

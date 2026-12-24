@@ -2,9 +2,9 @@
 BEGIN;
 CREATE SCHEMA scp;
 CREATE TABLE scp.schema_version (
-    version integer PRIMARY KEY CHECK (version = 1)
+    version integer PRIMARY KEY CHECK (version = 2)
 );
-INSERT INTO scp.schema_version VALUES (1);
+INSERT INTO scp.schema_version VALUES (2);
 
 CREATE TABLE scp.agents (
     signer text PRIMARY KEY CHECK (length(signer) BETWEEN 1 AND 128),
@@ -12,7 +12,14 @@ CREATE TABLE scp.agents (
     control_group text NOT NULL CHECK (length(control_group) BETWEEN 1 AND 128),
     roles jsonb NOT NULL CHECK (jsonb_typeof(roles) = 'array'),
     prior_bps jsonb NOT NULL CHECK (jsonb_typeof(prior_bps) = 'object'),
+    proof text NOT NULL CHECK (proof ~ '^[0-9a-f]{128}$'),
     enrolled_at timestamptz NOT NULL DEFAULT now()
+);
+-- Revocation is permanent and append-only. Historical signatures stay valid.
+CREATE TABLE scp.revocations (
+    signer text PRIMARY KEY REFERENCES scp.agents(signer),
+    last_sequence bigint NOT NULL CHECK (last_sequence >= 0),
+    revoked_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE scp.events (
     position bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

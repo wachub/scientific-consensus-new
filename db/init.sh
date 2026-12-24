@@ -11,6 +11,6 @@ CREATE ROLE scp_api LOGIN PASSWORD :'app_password'
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA scp TO scp_api;
 GRANT SELECT ON scp.schema_version TO scp_api;
-GRANT SELECT, INSERT ON scp.agents, scp.events TO scp_api;
+GRANT SELECT, INSERT ON scp.agents, scp.revocations, scp.events TO scp_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA scp TO scp_api;
 SQL

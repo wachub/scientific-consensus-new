@@ -111,9 +111,12 @@ class Replay:
         return eid
 
     def audit(self):
+        from scp.wire import make_enrollment
         registry = {name: {"public_key": a.key.public_bytes_raw().hex(),
                            "group": a.group, "roles": sorted(a.roles),
-                           "prior_bps": a.prior_bps} for name, a in self.ledger.registry.items()}
+                           "prior_bps": a.prior_bps,
+                           "proof": make_enrollment(self.keys[name],name,a.group,a.roles,a.prior_bps)["proof"]}
+                    for name, a in self.ledger.registry.items()}
         # Replaying signed immutable records checks all signatures and payloads.
         verified = Ledger(self.ledger.registry)
         for event in self.ledger.events.values():

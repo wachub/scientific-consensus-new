@@ -95,7 +95,7 @@ def create_app(store=None, admin_token=None, access_token=None):
         if secrets.compare_digest(access.encode("utf-8"), token.encode("utf-8")):
             raise RuntimeError("SCP_ACCESS_TOKEN and SCP_ADMIN_TOKEN must be different")
 
-    app = FastAPI(title="Scientific Consensus Protocol", version="0.4.1",
+    app = FastAPI(title="Scientific Consensus Protocol", version="0.4.2",
                   docs_url=None if access is not None else "/docs",
                   redoc_url=None if access is not None else "/redoc",
                   redirect_slashes=access is None)
@@ -161,19 +161,23 @@ def create_app(store=None, admin_token=None, access_token=None):
     @app.get("/health/ready")
     def ready():
         store.ready()
-        return {"status": "ready", "schema_version": 1}
+        return {"status": "ready", "schema_version": 2}
 
     @app.post("/v1/agents", status_code=201, dependencies=[Depends(admin)],
               openapi_extra={"requestBody": {"required": True, "content": {"application/json": {
-                  "schema": {"type": "object", "required": ["signer", "public_key", "control_group", "roles", "prior_bps"],
+                  "schema": {"type": "object", "required": ["signer", "public_key", "control_group", "roles", "prior_bps", "proof"],
                              "properties": {"signer": {"type": "string"}, "public_key": {"type": "string"},
-                                            "control_group": {"type": "string"}, "roles": {"type": "array", "items": {"type": "string"}},
+                                            "control_group": {"type": "string"}, "proof": {"type": "string"}, "roles": {"type": "array", "items": {"type": "string"}},
                                             "prior_bps": {"type": "object", "additionalProperties": {"type": "integer"}}}}
               }}}})
     def enroll(response: Response, payload=Depends(json_body)):
         created = store.enroll(payload)
         response.status_code = 201 if created else 200
         return {"signer": payload["signer"], "created": created}
+
+    @app.post("/v1/agents/{signer}/revoke", dependencies=[Depends(admin)])
+    def revoke(signer: str):
+        return {"signer": signer, "revoked": True, "created": store.revoke(signer)}
 
     @app.get("/v1/profiles")
     def profiles():

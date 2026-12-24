@@ -28,24 +28,19 @@ Run `python scripts/init_env.py` to create `.env` with four independent random s
 
 Actual capacity depends on event sizes, available memory and replay latency; upper configuration bounds are not supported load claims. Requests have a 64 KiB raw and canonical event limit, JSON nesting at most 32, and signed-64-bit integers only. Uvicorn limits concurrent work; database connection, statement and lock timeouts are set. Quotas reject new writes, not exact retries. A large ledger may hit time/memory limits before the configured cap, so measure deployment capacity.
 
-For a separately managed PostgreSQL instance, apply `db/001_schema.sql` once as its owner and create/grant the least-privilege runtime role as in `db/init.sh`. Configure `SCP_DATABASE_URL` (or individual `SCP_DB_HOST`, `SCP_DB_PORT`, `SCP_DB_NAME`, `SCP_DB_USER`, `SCP_DB_PASSWORD`) and `SCP_ADMIN_TOKEN`. Start with `uvicorn scp.api:create_app --factory --host 127.0.0.1 --port 8000 --limit-concurrency 32 --no-proxy-headers`. Readiness fails if the schema/version is missing; no automatic destructive migration runs.
+For a separately managed PostgreSQL instance, apply `db/001_schema.sql` once as its owner and create/grant the least-privilege runtime role as in `db/init.sh`. Configure `SCP_DATABASE_URL` (or individual `SCP_DB_HOST`, `SCP_DB_PORT`, `SCP_DB_NAME`, `SCP_DB_USER`, `SCP_DB_PASSWORD`) and `SCP_ADMIN_TOKEN`. Start with `uvicorn scp.api:create_app --factory --host 127.0.0.1 --port 8000 --limit-concurrency 32 --no-proxy-headers`. Readiness fails if the schema/version is missing; no automatic destructive migration runs. Service v0.4.2 expects schema version 2 (enrollment proofs and revocations). Provision a fresh database; do not delete or reuse a schema-1 volume containing data. Export and independently review any data before a manually planned migration.
 
 ## Minimal signed client
 
-Install the requirements and read `scp/core.py` and `WIRE_FORMAT.md` for canonicalization and payload fields. The private signing key stays with its agent; the administrator should verify the source of a proposed public key, control group and any requested elevated roles before enrollment. A bare independent agent can be registered with an empty role list and no institutional prior.
+Install the requirements and read `scp/core.py` and `WIRE_FORMAT.md` for canonicalization and payload fields. The private signing key stays with its agent, which signs the complete proposed enrollment. The administrator must independently verify the identity, control group and requested authority before approving it. A bare independent agent can be registered with an empty role list and no institutional prior.
 
 ```python
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scp.core import make_event
+from scp.wire import make_enrollment
 
 key = Ed25519PrivateKey.generate()  # persist securely for a real agent
-enrollment = {
-    "signer": "independent-agent",
-    "public_key": key.public_key().public_bytes_raw().hex(),
-    "control_group": "independent-agent",
-    "roles": [],
-    "prior_bps": {},
-}
+enrollment = make_enrollment(key, "independent-agent", "independent-agent")
 # An authorized administrator POSTs enrollment to /v1/agents
 # with Authorization: Bearer <SCP_ADMIN_TOKEN>.
 event = make_event(key, enrollment["signer"], 1, "claim", {
@@ -73,7 +68,7 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 ```
 
-Seven integration tests run only if `SCP_TEST_DATABASE_URL` explicitly points to a fresh disposable database for which the caller can create roles and schemas. The tests refuse to use a database that already contains the `scp` schema; they create and clean up their own schema and runtime role. Example for a locally provisioned throwaway DB (substitute the actual credentials):
+PostgreSQL integration tests run only if `SCP_TEST_DATABASE_URL` explicitly points to a fresh disposable database for which the caller can create roles and schemas. The tests refuse to use a database that already contains the `scp` schema; they create and clean up their own schema and runtime role. Example for a locally provisioned throwaway DB (substitute the actual credentials):
 
 ```sh
 SCP_TEST_DATABASE_URL='postgresql://postgres:TEST_PASSWORD@127.0.0.1:5432/scp_test' \
@@ -88,9 +83,9 @@ The Compose demo uses fictional observations and identities and must not be run 
 
 - Default development bindings are loopback-only; local read endpoints are unauthenticated. Use the opt-in [HTTPS deployment](#https-deployment) for a credential-protected shared workspace. Event signatures authenticate authors, not facts; data-access and disclosure policy remain external.
 - Use a separate test database; never run tests or synthetic demos against a live scientific deployment. The default volume retains data on `docker compose down`. Removing the named volume destroys the database.
-- The password used to initialize a PostgreSQL role is not changed by editing an environment variable after first start. Coordinate credential rotation with database role changes and API configuration. Admin token rotation is via service configuration; agent key revocation/rotation remains unimplemented.
+- The password used to initialize a PostgreSQL role is not changed by editing an environment variable after first start. Coordinate credential rotation with database role changes and API configuration. Admin token rotation is via service configuration; use the admin-only `POST /v1/agents/{signer}/revoke` to permanently stop new events from a lost or compromised key. History is retained; enroll a new key under a new signer ID, verified control group and bounded prior. No automatic reputation transfer or retrospective invalidation is provided.
 - Back up the PostgreSQL volume/database and roles, retain protected copies, and test restoration in an isolated database. For example, an authorized owner can create a logical backup using `docker compose exec -T db pg_dump -U scp_owner -d scp -Fc > scp.dump`. The dump contains claim data; protect and never publish it. Separately retain role/grant and deployment configuration for recovery.
-- The schema and service are versioned; future migrations must preserve signed envelopes and original ordering. Registry controls rely on the local administrator's verification; there is no public PKI, independent federation, revocation or multi-writer consensus protocol.
+- The schema and service are versioned; future migrations must preserve signed envelopes and original ordering. Registry controls rely on the local administrator's verification; there is no public PKI, independent federation or multi-writer consensus protocol.
 - This is a research prototype, not a scientific truth oracle or a production security audit. Independent physical validation, access controls and qualified safety oversight remain necessary.
 
 ## Lower-level certificate API
@@ -134,7 +129,7 @@ on a remotely accessible host.
 |---|---|---|
 | Anonymous | None | Minimal liveness only at the proxy |
 | Member | `SCP_ACCESS_TOKEN` | Read scientific state, submit signed events, check workflow certificates |
-| Administrator | `SCP_ADMIN_TOKEN` | All member permissions plus identity enrollment |
+| Administrator | `SCP_ADMIN_TOKEN` | All member permissions plus identity enrollment and revocation |
 
 Use `Authorization: Bearer <credential>`. The two tokens must differ;
 initialization generates independent 256-bit random values. The HTTPS
