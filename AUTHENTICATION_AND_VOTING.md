@@ -34,8 +34,17 @@ verified by the operator.
 
 ## Voting and reputation
 
+A resolvable claim is a binary proposition with a true or false outcome. The
+journal does not assign a Boolean resolution until the adjudication conditions
+are met. An assessment expresses a participant's belief about the proposition.
 Each registered identity may sign one probability in integer basis points
-(0–10,000) per claim. Reputation is domain- or profile-scoped.
+(0–10,000) per claim. Binary Yes/No voting is already representable as 10,000
+or 0, respectively, so clients need not expose a confidence slider. The same
+scoring and grouping logic handles both binary and intermediate votes. A correct
+binary prospective vote earns one credit and an incorrect one earns zero.
+Intermediate forecasts enable confidence-sensitive scoring with the Brier rule.
+Abstaining means submitting no forecast, rather than submitting 5,000
+(50% confidence). Reputation is domain- or profile-scoped.
 
 - Newcomers start at 0.5; the operator may assign a prior in [0.4, 0.7].
 - Independent verified binary outcomes earn credit `1 - (p - y)^2`.

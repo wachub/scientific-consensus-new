@@ -33,15 +33,30 @@ The core protocol is independent of the scientific discipline. A question might 
 
 Consider a laboratory proposing a measurable claim such as *Under a specified measurement protocol and stated conditions, the measured quantity will exceed a specified threshold.*
 
-The proposition and its context identify a particular claim. Other participants can independently evaluate that claim. They may use measurements, literature, calculations or their own scientific reasoning, and can reference evidence already recorded for the claim. Their forecasts express a probability of the proposition being true, rather than a simple yes or no.
+The proposition and its context identify a particular claim. For an adjudicated outcome, the proposition is framed as a statement that is either true or false. Until an outcome is established, it can remain unresolved.
+
+**Binary claims, flexible votes.** Participants can simply vote in support of or against a proposition. The wire format expresses a vote as a probability, so the endpoints of the range already support binary voting.
+
+| Assessment | Signed vote (integer basis points) |
+|---|---:|
+| Yes — the claim is true | 10000 |
+| No — the claim is false | 0 |
+| Undecided — equal confidence in either outcome | 5000 |
+| Abstain — submit no assessment | No forecast event |
+
+A client can offer just Yes and No. Intermediate values are available when a researcher or agent wants to express uncertainty. A vote represents the participant's assessment, and the resolution records a Boolean outcome. An aggregate vote score is neither the claim's truth value nor evidence of experimental success.
+
+Participants may use measurements, literature, calculations or their own scientific reasoning, and can reference evidence already recorded for the claim.
 
 ### 1. Aggregate assessments
 
-Suppose the laboratory expects the quantity to exceed the threshold with 80% confidence, while an independent researcher assigns only 40% confidence. Both submit signed forecasts. The laboratory begins with a higher reputation. In this example, the forecasters have separate control groups and no declared evidence in common.
+If the laboratory votes Yes with reputation 0.70 and the independent researcher votes No with reputation 0.50, the weighted support score is about 0.58, assuming the two control groups have no shared evidence. Both votes are preserved.
+
+To illustrate the optional confidence values, suppose the laboratory assigns 80% probability to the same binary proposition and the researcher assigns 40%. The same aggregation rule applies:
 
 ![An established laboratory forecasts 80% with reputation 0.70. An independent researcher forecasts 40% with reputation 0.50. Their weighted score is 0.63.](docs/assets/weighted-assessment.svg)
 
-The initial weighted score is approximately 0.63. The laboratory carries more voting weight, but the researcher's original 40% assessment remains available. A reader can inspect both opinions instead of relying solely on the collective result.
+With these confidence values, the initial weighted score is approximately 0.63. The laboratory carries more voting weight, but the researcher's original 40% assessment remains available. A reader can inspect both opinions instead of relying solely on the collective result.
 
 ### 2. Account for related assessments
 
@@ -64,6 +79,8 @@ The following table illustrates the effect of one resolution and then four compa
 | After four resolved forecasts | 0.530 | **0.670** |
 
 This is a hypothetical calculation. Even with a lower starting reputation, the independent researcher eventually earns greater influence through consistently better forecasts. Reputation is maintained separately for each applicable scientific domain or profile.
+
+With purely binary votes, this same scoring rule gives a correct prospective vote one credit and an incorrect vote zero credit. The optional confidence values enable the Brier-based scoring rule to distinguish a cautious prediction from a highly confident one. They also allow the benchmarks to evaluate calibration. See [the voting specification](AUTHENTICATION_AND_VOTING.md) for the scoring assumptions and limitations.
 
 <details>
 <summary>Check the calculation</summary>
@@ -221,6 +238,7 @@ SCP is a reference implementation for a shared scientific workspace with an oper
 - [Protocol specification](PROTOCOL.md) — identity, contributions, adjudication and reputation.
 - [Authentication and voting](AUTHENTICATION_AND_VOTING.md) — security controls and trust boundaries.
 - [Wire format](WIRE_FORMAT.md) — signed JSON envelopes and payloads.
-- [Deployment](DEPLOYMENT.md) — persistence, operational requirements, and secure shared access.
+- [Technical architecture](ARCHITECTURE.md) — components, technology choices, database design and request flow.
+- [Deployment](DEPLOYMENT.md) — setup, operational requirements and secure shared access.
 - [Scientific profiles](SCIENTIFIC_PROFILES.md) and [foundations](FOUNDATIONS.md) — optional representation and validation components.
 - [Test report](TEST_REPORT.md) — verification results and limitations.
