@@ -56,8 +56,9 @@ Each registered identity may sign one probability in integer basis points
   evidence-producer group are connected into components. For each component,
   the weighted mean of votes contributes with weight equal to its most
   reputable member. Identical copies in an existing component cannot increase
-  its total weight. A different vote or higher-reputation member can change
-  that component's assessment; declared shared control does not imply perfect
+  its total weight when their reputations are no greater than the existing
+  maximum. A different vote can change the component mean, and a
+  higher-reputation member can raise its weight; declared shared control does not imply perfect
   resistance to arbitrary strategic behavior.
 - Reviewed empirical observations are reported separately. A high vote score
   alone does not establish replication, and conflicting reviewed evidence

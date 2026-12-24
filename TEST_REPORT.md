@@ -160,3 +160,30 @@ the local contract tests do not replace that deployment test or a security audit
 - A signed biological workflow and linked conditional plan passed over verified HTTPS. Nginx returned HTTP 429 under the disposable rate-limit load.
 
 This is a functional integration result, not a production security audit or evidence of public-domain certificate provisioning.
+
+
+## Service v0.4.2: authentication and voting verification
+
+Tested code: [4eeced0](https://github.com/wachub/scientific-consensus-new/commit/4eeced023560b342a9481da4256e78352b015be8).
+[GitHub Actions run 51561635799](https://github.com/wachub/scientific-consensus-new/actions/runs/51561635799)
+completed successfully on 24 December 2026.
+
+| Check | Result |
+|---|---|
+| Python unit tests and real PostgreSQL integration tests | 92 passed |
+| Signed enrollment, key validation and role/sequence rejection | Passed |
+| Permanent revocation, exact retries and concurrent revocation/submission | Passed |
+| Prospective credit cutoff, independent adjudication and newcomer ranking | Passed |
+| Synthetic consensus and additional stress/calibration smoke runs | Passed |
+| Pinned published-data evaluation | Passed |
+| Docker signed workflows and persistent journal replay on service recreation | Passed |
+| Nginx configuration, TLS 1.2/1.3, gateway authorization, request controls and signed HTTPS workflow | Passed |
+
+The published-data summary JSON and metric and support CSVs also reproduced byte-for-byte
+in a local pre-publish smoke run. These are tests of the stated protocol
+invariants and fixed evaluation scenarios, not a formal security proof,
+independent penetration test or evidence of resistance to concealed institutional
+collusion. The schema was intentionally advanced to version 2; existing
+schema-1 databases are not automatically migrated. See
+[Authentication and voting](AUTHENTICATION_AND_VOTING.md) for the exact policy
+and residual risks.
