@@ -85,19 +85,19 @@ With purely binary votes, this same scoring rule gives a correct prospective vot
 <details>
 <summary>Check the calculation</summary>
 
-For independent forecasts with probabilities $p_i$ and reputations $r_i$, the weighted score is the reputation-weighted mean.
+For independent forecasts with probabilities `p_i` and reputations `r_i`, the weighted score is the reputation-weighted mean.
 
-$$
+```math
 \frac{0.70(0.80)+0.50(0.40)}{0.70+0.50}=0.6333\ldots
-$$
+```
 
-For a forecast $p$ and adjudicated outcome $y$ of zero or one, credit is $s=1-(p-y)^2$. The starting reputation $r_0$ counts as four observations. After $n$ eligible forecasts are scored, reputation is
+For a forecast `p` and adjudicated outcome `y` of zero or one, credit is `s = 1 − (p − y)²`. The starting reputation `r_0` counts as four observations. After `n` eligible forecasts are scored, reputation is
 
-$$
+```math
 r=\frac{4r_0+\sum_{i=1}^{n}s_i}{4+n}.
-$$
+```
 
-Here, $y=0$. The laboratory earns 0.36 credit and the researcher earns 0.84. With declared correlated forecasts, the collective score instead uses the reputation-weighted assessment within each connected group and the highest member reputation as the group weight.
+Here, `y = 0`. The laboratory earns 0.36 credit and the researcher earns 0.84. With declared correlated forecasts, the collective score instead uses the reputation-weighted assessment within each connected group and the highest member reputation as the group weight.
 
 </details>
 
