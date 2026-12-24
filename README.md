@@ -87,11 +87,23 @@ With purely binary votes, this same scoring rule gives a correct prospective vot
 
 For independent forecasts with probabilities $p_i$ and reputations $r_i$, the weighted score is the reputation-weighted mean.
 
-$$ \displaystyle \frac{0.70(0.80)+0.50(0.40)}{0.70+0.50}=0.6333\ldots $$
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/weighted-score-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/weighted-score-light.svg">
+    <img src="docs/assets/weighted-score-light.svg" alt="(0.70 × 0.80 + 0.50 × 0.40) / (0.70 + 0.50) = 0.6333…">
+  </picture>
+</p>
 
 For a forecast $p$ and a binary outcome $y$, the credit is $s=1-(p-y)^2$. The starting reputation $r_0$ carries the weight of four observations. After $n$ eligible forecasts, the updated reputation is
 
-$$ \displaystyle r=\frac{4r_0+\sum_{i=1}^{n}s_i}{4+n}. $$
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reputation-update-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/reputation-update-light.svg">
+    <img src="docs/assets/reputation-update-light.svg" alt="r = (4r₀ + sum from i = 1 to n of sᵢ) / (4 + n).">
+  </picture>
+</p>
 
 Here, $y=0$. The laboratory earns 0.36 credit and the researcher earns 0.84. With declared correlated forecasts, the collective score instead uses the reputation-weighted assessment within each connected group and the highest member reputation as the group weight.
 
