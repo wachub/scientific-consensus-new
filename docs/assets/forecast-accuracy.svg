@@ -2,78 +2,78 @@
   <title id="title">Classification accuracy in three synthetic scenarios</title>
   <desc id="desc">Each bar represents accuracy on a zero to 100 percent scale. With disclosed copying, SCP reaches 93.2 percent. With concealed copying it matches reputation-only weighting at 48.2 percent.</desc>
   <!-- Data: evaluation/results/consensus_summary.csv, accuracy means over 12 seeds. -->
-  <rect width="960" height="354" rx="20" fill="#f1f6fc"/>
-  <g font-family="Arial, Helvetica, sans-serif" fill="#0a2644">
+  <rect width="960" height="354" rx="20" fill="#faf6ef"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#293e50">
     <text x="27" y="44" font-size="25" font-weight="bold">Classification accuracy</text>
-    <text x="931" y="43" text-anchor="end" font-size="17" fill="#425c78">Mean over 12 seeds</text>
-    <path d="M27 64 H933" stroke="#c6d5e5"/>
-    <rect x="13" y="279" width="934" height="58" rx="10" fill="#d3f4ee"/>
+    <text x="931" y="43" text-anchor="end" font-size="17" fill="#51616b">Mean over 12 seeds</text>
+    <path d="M27 64 H933" stroke="#d7dcd5"/>
+    <rect x="13" y="279" width="934" height="58" rx="10" fill="#e4efe9"/>
     <text x="214" y="102" font-size="20" font-weight="bold">Independent</text>
     <text x="460" y="102" font-size="20" font-weight="bold">Copying disclosed</text>
     <text x="706" y="102" font-size="20" font-weight="bold">Copying concealed</text>
-    <text x="27" y="152" font-size="20" fill="#102f4d" font-weight="normal">Majority</text>
+    <text x="27" y="152" font-size="20" fill="#293e50" font-weight="normal">Majority</text>
     <g data-scenario="independent" data-method="majority">
-      <rect x="214" y="138" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="214" y="138" width="125.162" height="14" rx="4" fill="#3779c0"/>
-      <text x="426" y="152" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">92.0%</text>
+      <rect x="214" y="138" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="214" y="138" width="125.162" height="14" rx="4" fill="#293e50"/>
+      <text x="426" y="152" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">92.0%</text>
     </g>
     <g data-scenario="collusion_declared" data-method="majority">
-      <rect x="460" y="138" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="460" y="138" width="58.579" height="14" rx="4" fill="#3779c0"/>
-      <text x="672" y="152" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">43.1%</text>
+      <rect x="460" y="138" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="460" y="138" width="58.579" height="14" rx="4" fill="#293e50"/>
+      <text x="672" y="152" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">43.1%</text>
     </g>
     <g data-scenario="collusion_hidden" data-method="majority">
-      <rect x="706" y="138" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="706" y="138" width="58.579" height="14" rx="4" fill="#3779c0"/>
-      <text x="918" y="152" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">43.1%</text>
+      <rect x="706" y="138" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="706" y="138" width="58.579" height="14" rx="4" fill="#293e50"/>
+      <text x="918" y="152" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">43.1%</text>
     </g>
-    <text x="27" y="206" font-size="20" fill="#102f4d" font-weight="normal">Mean probability</text>
+    <text x="27" y="206" font-size="20" fill="#293e50" font-weight="normal">Mean probability</text>
     <g data-scenario="independent" data-method="mean">
-      <rect x="214" y="192" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="214" y="192" width="124.808" height="14" rx="4" fill="#3779c0"/>
-      <text x="426" y="206" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">91.8%</text>
+      <rect x="214" y="192" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="214" y="192" width="124.808" height="14" rx="4" fill="#293e50"/>
+      <text x="426" y="206" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">91.8%</text>
     </g>
     <g data-scenario="collusion_declared" data-method="mean">
-      <rect x="460" y="192" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="460" y="192" width="57.942" height="14" rx="4" fill="#3779c0"/>
-      <text x="672" y="206" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">42.6%</text>
+      <rect x="460" y="192" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="460" y="192" width="57.942" height="14" rx="4" fill="#293e50"/>
+      <text x="672" y="206" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">42.6%</text>
     </g>
     <g data-scenario="collusion_hidden" data-method="mean">
-      <rect x="706" y="192" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="706" y="192" width="57.942" height="14" rx="4" fill="#3779c0"/>
-      <text x="918" y="206" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">42.6%</text>
+      <rect x="706" y="192" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="706" y="192" width="57.942" height="14" rx="4" fill="#293e50"/>
+      <text x="918" y="206" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">42.6%</text>
     </g>
-    <text x="27" y="260" font-size="20" fill="#102f4d" font-weight="normal">Reputation only</text>
+    <text x="27" y="260" font-size="20" fill="#293e50" font-weight="normal">Reputation only</text>
     <g data-scenario="independent" data-method="reputation">
-      <rect x="214" y="246" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="214" y="246" width="126.792" height="14" rx="4" fill="#3779c0"/>
-      <text x="426" y="260" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">93.2%</text>
+      <rect x="214" y="246" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="214" y="246" width="126.792" height="14" rx="4" fill="#293e50"/>
+      <text x="426" y="260" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">93.2%</text>
     </g>
     <g data-scenario="collusion_declared" data-method="reputation">
-      <rect x="460" y="246" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="460" y="246" width="65.592" height="14" rx="4" fill="#3779c0"/>
-      <text x="672" y="260" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">48.2%</text>
+      <rect x="460" y="246" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="460" y="246" width="65.592" height="14" rx="4" fill="#293e50"/>
+      <text x="672" y="260" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">48.2%</text>
     </g>
     <g data-scenario="collusion_hidden" data-method="reputation">
-      <rect x="706" y="246" width="136" height="14" rx="4" fill="#d5e2ef"/>
-      <rect x="706" y="246" width="65.592" height="14" rx="4" fill="#3779c0"/>
-      <text x="918" y="260" text-anchor="end" font-weight="bold" font-size="20" fill="#102f4d">48.2%</text>
+      <rect x="706" y="246" width="136" height="14" rx="4" fill="#d7dcd5"/>
+      <rect x="706" y="246" width="65.592" height="14" rx="4" fill="#293e50"/>
+      <text x="918" y="260" text-anchor="end" font-weight="bold" font-size="20" fill="#293e50">48.2%</text>
     </g>
-    <text x="27" y="314" font-size="20" fill="#006657" font-weight="bold">SCP</text>
+    <text x="27" y="314" font-size="20" fill="#316e66" font-weight="bold">SCP</text>
     <g data-scenario="independent" data-method="scp">
-      <rect x="214" y="300" width="136" height="14" rx="4" fill="#b1dfd7"/>
-      <rect x="214" y="300" width="126.792" height="14" rx="4" fill="#008576"/>
-      <text x="426" y="314" text-anchor="end" font-weight="bold" font-size="20" fill="#006657">93.2%</text>
+      <rect x="214" y="300" width="136" height="14" rx="4" fill="#c8ded6"/>
+      <rect x="214" y="300" width="126.792" height="14" rx="4" fill="#488f85"/>
+      <text x="426" y="314" text-anchor="end" font-weight="bold" font-size="20" fill="#316e66">93.2%</text>
     </g>
     <g data-scenario="collusion_declared" data-method="scp">
-      <rect x="460" y="300" width="136" height="14" rx="4" fill="#b1dfd7"/>
-      <rect x="460" y="300" width="126.792" height="14" rx="4" fill="#008576"/>
-      <text x="672" y="314" text-anchor="end" font-weight="bold" font-size="20" fill="#006657">93.2%</text>
+      <rect x="460" y="300" width="136" height="14" rx="4" fill="#c8ded6"/>
+      <rect x="460" y="300" width="126.792" height="14" rx="4" fill="#488f85"/>
+      <text x="672" y="314" text-anchor="end" font-weight="bold" font-size="20" fill="#316e66">93.2%</text>
     </g>
     <g data-scenario="collusion_hidden" data-method="scp">
-      <rect x="706" y="300" width="136" height="14" rx="4" fill="#b1dfd7"/>
-      <rect x="706" y="300" width="65.592" height="14" rx="4" fill="#008576"/>
-      <text x="918" y="314" text-anchor="end" font-weight="bold" font-size="20" fill="#006657">48.2%</text>
+      <rect x="706" y="300" width="136" height="14" rx="4" fill="#c8ded6"/>
+      <rect x="706" y="300" width="65.592" height="14" rx="4" fill="#488f85"/>
+      <text x="918" y="314" text-anchor="end" font-weight="bold" font-size="20" fill="#316e66">48.2%</text>
     </g>
   </g>
 </svg>
