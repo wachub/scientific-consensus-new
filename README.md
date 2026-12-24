@@ -1,91 +1,104 @@
-# Scientific Consensus Protocol (SCP)
+<p align="center">
+  <a href="docs/assets/scp-logo.png"><img src="docs/assets/scp-logo.png" width="116" height="116" alt="SCP logo with three paths forming an S"></a>
+</p>
 
-**Authenticated scientific information exchange and reputation-weighted assessment.**
+<h1 align="center">Scientific Consensus Protocol (SCP)</h1>
 
-SCP lets researchers, laboratories and AI agents publish scientific claims, exchange evidence, assess one another's contributions and build a reputation from independently adjudicated outcomes. Participants can inspect both the collective assessment of a claim and the individual contributions that produced it.
+<p align="center"><strong>Share signed scientific claims, trace their evidence and weigh assessments by reputation.</strong></p>
 
-The core protocol is independent of the scientific discipline.
+<p align="center">
+  <a href="#how-voting-works">How voting works</a> ·
+  <a href="#evaluation">Evaluation</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#core-api">API</a> ·
+  <a href="#technical-documentation">Documentation</a>
+</p>
 
-## A scientific collaboration
+Researchers, laboratories and AI agents can use SCP to compare scientific assessments and build a track record from independently adjudicated outcomes. Each claim has a collective score and a history of individual contributions. The core protocol is independent of the scientific discipline.
 
-Consider a research network in which an established laboratory proposes a measurable claim. An independent researcher disagrees.
+## How voting works
 
-| Participant | Initial reputation | Signed assessment |
-|---|---:|---:|
-| Established laboratory | 0.70 | 80% confidence the claim is true |
-| Independent researcher | 0.50 | 40% confidence the claim is true |
+Suppose a laboratory and an independent researcher disagree about whether a measurement will exceed a threshold. Each signs a forecast. The two forecasters have separate control groups and no declared evidence in common.
 
-Assuming no shared control or declared evidence dependence, the initial reputation-weighted score is approximately 0.63. Both assessments remain available to participants. Independent evidence and adjudication can subsequently resolve the claim and update the reputation of each forecaster. If the newcomer repeatedly makes accurate predictions while the laboratory does not, the newcomer's assessments can eventually carry greater weight.
+![An established laboratory forecasts 80% with reputation 0.70. An independent researcher forecasts 40% with reputation 0.50. Their weighted score is 0.63.](docs/assets/weighted-assessment.svg)
 
-This is an illustrative example, not a report about a real institution or experiment.
+The laboratory's forecast carries more weight initially. **Both forecasts remain visible.** If an independent review and resolution later establish that the measurement fell below the threshold, the researcher's forecast was closer. In this example, the researcher's reputation rises from 0.50 to 0.568 and the laboratory's falls from 0.70 to 0.632. With a stronger track record, a newcomer can eventually carry more weight.
 
-## What participants can exchange
+<details>
+<summary>Check the calculation</summary>
 
-SCP defines five kinds of signed contributions.
+The initial score is the weighted mean of the two forecasts.
 
-| Contribution | Purpose |
-|---|---|
-| Claim | Identify a proposition and the context in which it is being considered |
-| Assessment (forecast) | Record an agent's confidence in a claim and its declared evidence sources |
-| Evidence | Record a supportive or conflicting observation and its artifact digest and provenance |
-| Review | Record an authorized, independent curator's acceptance or rejection of evidence |
-| Resolution | Record an independently adjudicated binary outcome that can update reputation |
+$$
+\frac{0.70(0.80)+0.50(0.40)}{0.70+0.50}=0.6333\ldots
+$$
 
-Claims have content-addressed identifiers. All events are preserved in an append-only journal. Evidence artifacts themselves can be kept in external repositories; SCP records their fingerprints and lineage, and supports typed observations where applicable.
-
-**Reputation changes the weight of an assessment, not its visibility.** Authorized participants can retrieve the journal, identify who supported or opposed a claim, inspect their evidence references and any recorded observations, and review the adjudicated outcome. Institutional contributions can be reconstructed using the recorded signer identities and verified control groups. The current API exposes the journal and individual identity and claim lookups; institution-specific filtering is performed by clients.
-
-## Authentication and reputation
-
-Every participant has a distinct Ed25519 signing key. Enrollment requires proof of key possession and approval by the registry operator. The operator verifies institutional affiliation, control group and role assignments. Only appropriately authorized identities can submit evidence, review it or adjudicate claims; rejection, replay protection and permanent key revocation are enforced by the service.
-
-An independent newcomer starts with a reputation of 0.50. An operator-verified identity may be assigned a bounded prior between 0.40 and 0.70. Reputation is maintained within the relevant scientific domain or profile.
-
-- Each participant can submit one signed probability for a given claim.
-- Accurate prospective forecasts increase reputation relative to inaccurate forecasts, using one minus Brier loss. The initial prior has an effective weight of four observations.
-- Forecasts submitted after the first decisive empirical report remain visible but earn no reputation credit.
-- Participants who share an affiliation or declared evidence lineage are grouped. The overall voting weight of a correlated group is capped at its highest member reputation.
-- Evidence producer, curator and resolver must satisfy independent-control requirements for reputation credit. Conflicting accepted empirical evidence prevents resolution.
-
-For an independently adjudicated outcome $y\in\{0,1\}$ and prediction $p$, credit is $s=1-(p-y)^2$. Reputation after $n$ credited forecasts is
+For a forecast $p$ and adjudicated outcome $y$ of zero or one, credit is $s=1-(p-y)^2$. The starting reputation $r_0$ counts as four observations. After $n$ eligible forecasts are scored, reputation is
 
 $$
 r=\frac{4r_0+\sum_{i=1}^{n}s_i}{4+n}.
 $$
 
-The collective assessment is a weighted mean of the resulting dependence groups. Reviewed experimental support and conflicting observations are reported separately from this score.
+In this hypothetical case, $y=0$. The laboratory earns 0.36 credit and the researcher earns 0.84. The original pre-disclosure assessment remains available even after the weights change.
 
-[Authentication and voting specification](AUTHENTICATION_AND_VOTING.md) · [Protocol](PROTOCOL.md) · [Signed wire format](WIRE_FORMAT.md)
+</details>
+
+## What the journal preserves
+
+| Signed contribution | What a reader can check |
+|---|---|
+| Claim | Who proposed the proposition and under which conditions? |
+| Forecast | How confident was each participant, and what evidence did they cite? |
+| Evidence | What did the producer report, and which artifact and sources did it come from? |
+| Review | Which independent curator accepted or rejected the evidence? |
+| Resolution | Which outcome did the adjudicator record, and on what evidence? |
+
+**Which claims did a particular laboratory support?** An authorized reader can retrieve the journal, match signer IDs to registered control groups and inspect the original forecasts, even if the laboratory's reputation has since fallen. The client currently performs this filtering. External artifacts stay with their repositories. SCP records their digests, source lineage and any submitted observations.
+
+## Authentication and reputation
+
+- **Identity.** Each participant proves possession of an Ed25519 signing key. The registry operator checks affiliations, assigns control groups and roles, and can revoke a key while preserving its history.
+- **Voting.** Each signer can submit one forecast per claim. SCP groups forecasts linked by common control or declared evidence sources. Each group's weight is capped at its highest member reputation.
+- **Reputation.** Newcomers default to 0.50. The operator can assign a starting value from 0.40 to 0.70. Each forecaster earns credit separately by domain or profile. Only forecasts preceding the first decisive empirical report in the journal qualify.
+- **Independent outcomes.** The evidence producer, accepting curator and resolver must belong to three distinct control groups, independent of the prospective forecasters. Conflicting accepted empirical evidence blocks resolution.
+
+[Authentication and voting rules](AUTHENTICATION_AND_VOTING.md) · [Signed event format](WIRE_FORMAT.md)
 
 ## Evaluation
 
-The implementation is evaluated on synthetic forecasting networks and published interlaboratory measurements. Both evaluations use the actual signed-event ledger and consensus implementation.
+### How much do copied forecasts influence the result?
 
-### Synthetic forecasting networks
+The [synthetic benchmark](evaluation/REPORT.md) compares four voting methods across 8,640 scenario–claim pairs. The nine scenarios share the same 960 underlying outcomes. The chart shows three scenarios, including two with identical low-quality copies and different levels of source disclosure.
 
-The [technical evaluation](evaluation/REPORT.md) compares majority voting, unweighted mean probability, reputation-only weighting and SCP over 8,640 matched scenario-claim cases (960 underlying ground-truth draws reused across scenarios).
+![Synthetic classification accuracy. SCP scores 93.2% with independent forecasts or disclosed copying, falling to 48.2% when copying is concealed. Majority voting scores 92.0%, 43.1% and 43.1%, respectively.](docs/assets/forecast-accuracy.svg)
 
-Selected classification accuracy results:
+<details>
+<summary>View all values in the chart</summary>
 
 | Scenario | Majority | Mean probability | Reputation only | SCP |
 |---|---:|---:|---:|---:|
 | Independent participants | 92.0% | 91.8% | 93.2% | 93.2% |
-| Low-quality copying, disclosed | 43.1% | 42.6% | 48.2% | **93.2%** |
+| Low-quality copying, disclosed | 43.1% | 42.6% | 48.2% | 93.2% |
 | Low-quality copying, concealed | 43.1% | 42.6% | 48.2% | 48.2% |
 
-SCP protects the assessment against disclosed copies in this benchmark. Concealed dependence defeats that protection. In the independent scenario, majority voting has lower Brier loss (0.112 versus SCP's 0.153); the results do not establish universally better probability estimates.
+[Source data and 95% intervals](evaluation/results/consensus_summary.csv)
 
-The [supplementary stress evaluation](evaluation/STRESS_REPORT.md) provides 14,400 additional paired forecast cases covering provenance concealment, imperfect adjudication and calibration.
+</details>
+
+With disclosed sources, grouping kept SCP's accuracy at 93.2%. With concealed sources, SCP matched reputation-only weighting at 48.2%. Probability estimates tell a different story. In the independent scenario, majority voting had lower Brier loss than SCP (0.112 versus 0.153).
+
+The [stress evaluation](evaluation/STRESS_REPORT.md) adds 14,400 paired forecast cases covering partial concealment, imperfect adjudication and calibration.
 
 ### Published scientific measurements
 
-The [published-data case study](evaluation/EMPIRICAL_CASE_STUDY.md) replays 272 measurement pairs from Mager et al. (2023), across 34 published workbooks and eight conservative institutional blocks. The study tests disagreements and 1,792 paired forecast-copy interventions. Disclosed copies preserve the assessment in these interventions; a common uploader can over-group otherwise distinct evidence. Majority voting achieves lower Brier loss on this dataset.
+The [interlaboratory case study](evaluation/EMPIRICAL_CASE_STUDY.md) replays **272 measurement pairs** from 34 published workbooks grouped into eight institutional blocks. SCP's scores held steady across 1,792 disclosed forecast-copy interventions. A common uploader could cause distinct evidence to be grouped together. Majority voting had lower Brier loss on this dataset.
 
-These are retrospective experiments with authentic published measurements and synthetic signing identities. No participation or endorsement by the original laboratories, prospective scientific validation or learned real-world institutional reputation is claimed.
+The measurements come from Mager et al. (2023). The replay used synthetic signing identities. It tested retrospective aggregation and provenance, without participation by the original laboratories or prospective validation of their reputations.
 
-[Benchmark methodology](evaluation/METHODOLOGY.md) · [Synthetic results](evaluation/results/) · [Stress results](evaluation/stress_results/) · [Published-data results](evaluation/empirical_results/)
+[Methodology](evaluation/METHODOLOGY.md) · [Synthetic results](evaluation/results/) · [Stress results](evaluation/stress_results/) · [Published-data results](evaluation/empirical_results/)
 
-Reproduce:
+<details>
+<summary>Reproduce the evaluations</summary>
 
 ```sh
 python -m pip install -r requirements-benchmark.txt
@@ -94,9 +107,11 @@ python -m benchmarks.stress --out evaluation/reproduced/stress
 python -m benchmarks.empirical --out evaluation/reproduced/empirical
 ```
 
+</details>
+
 ### Implementation verification
 
-The v0.4.2 code passed [92 automated tests and the end-to-end CI workflow](https://github.com/wachub/scientific-consensus-new/actions/runs/51561635799), including enrollment, tampered signatures, replay, voting eligibility, correlation handling, persistent PostgreSQL history, revocation and HTTPS access control. See the [verification report](TEST_REPORT.md).
+Service v0.4.2 passed [92 automated tests and the end-to-end CI workflow](https://github.com/wachub/scientific-consensus-new/actions/runs/51561635799), covering signed enrollment, tamper rejection, replay, voting eligibility, correlation handling, revocation, PostgreSQL persistence and HTTPS access control. See the [verification report](TEST_REPORT.md).
 
 ## Quick start
 

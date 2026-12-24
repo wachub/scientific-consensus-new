@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="318" viewBox="0 0 960 318" role="img" aria-labelledby="title desc">
+  <title id="title">Two signed forecasts, one weighted assessment</title>
+  <desc id="desc">The established laboratory forecasts 80 percent with reputation 0.70. An independent researcher forecasts 40 percent with reputation 0.50. Their initial weighted score is 0.63.</desc>
+  <rect width="960" height="318" rx="20" fill="#061a30"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f6faff">
+    <g font-size="15" font-weight="bold" fill="#aec3da" letter-spacing="1.6">
+      <text x="32" y="43">SIGNED FORECASTS</text>
+      <text x="765" y="43" text-anchor="middle">WEIGHTED SCORE</text>
+    </g>
+    <g fill="#102b46" stroke="#25445f">
+      <rect x="30" y="65" width="448" height="100" rx="13"/>
+      <rect x="30" y="184" width="448" height="100" rx="13"/>
+    </g>
+    <g fill="none" stroke-width="5" stroke-linecap="round">
+      <path d="M478 115 H515 C570 115 568 174 622 174 H665" stroke="#36efd0"/>
+      <path d="M478 234 H515 C570 234 568 174 622 174" stroke="#429fff"/>
+    </g>
+    <circle cx="478" cy="115" r="8" fill="#36efd0"/>
+    <circle cx="478" cy="234" r="8" fill="#429fff"/>
+    <circle cx="622" cy="174" r="9" fill="#fff" stroke="#061a30" stroke-width="4"/>
+    <g font-size="21" font-weight="bold">
+      <text x="53" y="107">Established laboratory</text>
+      <text x="53" y="226">Independent researcher</text>
+    </g>
+    <g font-size="18" fill="#bfd1e4">
+      <text x="53" y="138">Reputation 0.70</text>
+      <text x="53" y="257">Reputation 0.50</text>
+    </g>
+    <g font-size="39" font-weight="bold" text-anchor="end">
+      <text x="449" y="129" fill="#36efd0">80%</text>
+      <text x="449" y="248" fill="#68b6ff">40%</text>
+    </g>
+    <g fill="none" stroke-width="9">
+      <circle cx="765" cy="174" r="99" stroke="#203e5a"/>
+      <circle cx="765" cy="174" r="99" stroke="#36efd0" stroke-dasharray="393.956 622.035" transform="rotate(-90 765 174)"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="765" y="184" font-size="62" font-weight="bold" letter-spacing="-2">0.63</text>
+      <text x="765" y="215" font-size="17" fill="#bfd1e4">out of 1</text>
+    </g>
+  </g>
+</svg>
