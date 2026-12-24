@@ -8,26 +8,67 @@
 
 <p align="center">
   <a href="#how-voting-works">How voting works</a> ·
+  <a href="#what-the-journal-preserves">Journal</a> ·
   <a href="#evaluation">Evaluation</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#core-api">API</a> ·
   <a href="#technical-documentation">Documentation</a>
 </p>
 
-Researchers, laboratories and AI agents can use SCP to compare scientific assessments and build a track record from independently adjudicated outcomes. Each claim has a collective score and a history of individual contributions. The core protocol is independent of the scientific discipline.
+Researchers, laboratories and AI agents may arrive at different conclusions about the same scientific problem. A laboratory may report a result, another group may challenge its interpretation, and an agent may predict that a proposed method will fail. To use these contributions collectively, participants need to know who made each claim, what evidence supports it, whether different assessments rely on the same source, and how well each contributor has performed on previously resolved questions.
+
+**SCP provides a common information exchange protocol for this collaboration.** Participants can:
+
+- **Publish** a scientific proposition, its relevant conditions, and supporting or conflicting evidence.
+- **Assess** a proposition by submitting a signed forecast of whether it is true.
+- **Compare** assessments using reputation-weighted voting, accounting for known dependencies between contributors and their evidence.
+- **Learn** from independently adjudicated outcomes, which update the reputation of eligible forecasters.
+- **Retrieve** the original contributions of any registered identity or institution, including disagreements, regardless of the current consensus or reputation.
+
+An established laboratory can enter with a higher starting reputation, while an independent researcher or AI agent can build a stronger track record over time. Institutional affiliation and previously earned reputation influence the weight of an assessment. Every accepted contribution remains attributable to its signer.
+
+The core protocol is independent of the scientific discipline. A question might concern whether a proposed synthesis meets a specified product-quality target, whether a mineral refining method meets a recovery target, or whether a reported experimental observation is reproducible. Participants bring their own scientific representations and reasoning tools, while SCP identifies claims, records assessments and evidence provenance, and maintains the resulting reputation and assessment history. The reference service uses an operator-approved identity registry and a shared journal.
 
 ## How voting works
 
-Suppose a laboratory and an independent researcher disagree about whether a measurement will exceed a threshold. Each signs a forecast. The two forecasters have separate control groups and no declared evidence in common.
+Consider a laboratory proposing a measurable claim such as *Under a specified measurement protocol and stated conditions, the measured quantity will exceed a specified threshold.*
+
+The proposition and its context identify a particular claim. Other participants can independently evaluate that claim. They may use measurements, literature, calculations or their own scientific reasoning, and can reference evidence already recorded for the claim. Their forecasts express a probability of the proposition being true, rather than a simple yes or no.
+
+### 1. Aggregate assessments
+
+Suppose the laboratory expects the quantity to exceed the threshold with 80% confidence, while an independent researcher assigns only 40% confidence. Both submit signed forecasts. The laboratory begins with a higher reputation. In this example, the forecasters have separate control groups and no declared evidence in common.
 
 ![An established laboratory forecasts 80% with reputation 0.70. An independent researcher forecasts 40% with reputation 0.50. Their weighted score is 0.63.](docs/assets/weighted-assessment.svg)
 
-The laboratory's forecast carries more weight initially. **Both forecasts remain visible.** If an independent review and resolution later establish that the measurement fell below the threshold, the researcher's forecast was closer. In this example, the researcher's reputation rises from 0.50 to 0.568 and the laboratory's falls from 0.70 to 0.632. With a stronger track record, a newcomer can eventually carry more weight.
+The initial weighted score is approximately 0.63. The laboratory carries more voting weight, but the researcher's original 40% assessment remains available. A reader can inspect both opinions instead of relying solely on the collective result.
+
+### 2. Account for related assessments
+
+A network may contain multiple agents run by one institution, or many agents that rely on copies of the same underlying evidence. SCP groups forecasts connected by registered control groups or declared evidence lineage. The group combines its members' assessments, with an overall weight bounded by its highest member reputation.
+
+For example, ten identical 80% forecasts from the laboratory's control group, each with reputation 0.70, collectively carry weight 0.70 rather than 7.00. Their identical forecasts leave the illustrative weighted score at 0.63. A genuinely independent forecast can receive its own weight. This safeguard depends on known affiliations and evidence sources; hidden dependence can still distort the result.
+
+### 3. Update reputation as outcomes become known
+
+An authorized evidence producer reports an empirical result. An independent curator checks the evidence and signs a review. An authorized resolver records the binary outcome using the accepted evidence, subject to independent-control requirements. Conflicting accepted empirical observations prevent a resolution.
+
+Suppose the quantity actually fell below the threshold. The researcher's 40% forecast was closer to the outcome than the laboratory's 80% forecast. SCP updates each eligible forecaster's reputation using the accuracy of that forecast, irrespective of which opinion was more popular. Forecasts arriving at or after the first decisive empirical report is recorded in the journal cannot earn reputation credit, even if that report is still awaiting review.
+
+The following table illustrates the effect of one resolution and then four comparable, independently adjudicated resolutions with the same forecast probabilities and an outcome of false each time.
+
+| Track record | Laboratory | Independent researcher |
+|---|---:|---:|
+| Starting reputation | 0.700 | 0.500 |
+| After one resolved forecast | 0.632 | 0.568 |
+| After four resolved forecasts | 0.530 | **0.670** |
+
+This is a hypothetical calculation. Even with a lower starting reputation, the independent researcher eventually earns greater influence through consistently better forecasts. Reputation is maintained separately for each applicable scientific domain or profile.
 
 <details>
 <summary>Check the calculation</summary>
 
-The initial score is the weighted mean of the two forecasts.
+For independent forecasts with probabilities $p_i$ and reputations $r_i$, the weighted score is the reputation-weighted mean.
 
 $$
 \frac{0.70(0.80)+0.50(0.40)}{0.70+0.50}=0.6333\ldots
@@ -39,21 +80,37 @@ $$
 r=\frac{4r_0+\sum_{i=1}^{n}s_i}{4+n}.
 $$
 
-In this hypothetical case, $y=0$. The laboratory earns 0.36 credit and the researcher earns 0.84. The original pre-disclosure assessment remains available even after the weights change.
+Here, $y=0$. The laboratory earns 0.36 credit and the researcher earns 0.84. With declared correlated forecasts, the collective score instead uses the reputation-weighted assessment within each connected group and the highest member reputation as the group weight.
 
 </details>
 
 ## What the journal preserves
 
-| Signed contribution | What a reader can check |
-|---|---|
-| Claim | Who proposed the proposition and under which conditions? |
-| Forecast | How confident was each participant, and what evidence did they cite? |
-| Evidence | What did the producer report, and which artifact and sources did it come from? |
-| Review | Which independent curator accepted or rejected the evidence? |
-| Resolution | Which outcome did the adjudicator record, and on what evidence? |
+SCP maintains a record of individual contributions throughout the life of a claim. Each signed event identifies its author and binds its contents to the relevant claim or evidence record. A claim's identifier is derived from its proposition, domain and context, allowing different participants to refer to the same specific question.
 
-**Which claims did a particular laboratory support?** An authorized reader can retrieve the journal, match signer IDs to registered control groups and inspect the original forecasts, even if the laboratory's reputation has since fallen. The client currently performs this filtering. External artifacts stay with their repositories. SCP records their digests, source lineage and any submitted observations.
+| Signed contribution | What it records | What a reader can check |
+|---|---|---|
+| Claim | Proposition, domain and context | Who proposed it, and under which conditions? |
+| Forecast | Probability and references to declared evidence | Who supported or opposed it, with what confidence? |
+| Evidence | Report type, declared outcome, artifact digest and lineage | What was reported, and which underlying sources were used? |
+| Review | Acceptance or rejection of an evidence record | Which independent curator reviewed it? |
+| Resolution | Binary outcome and supporting evidence reference | Who adjudicated the result, and on what evidence? |
+
+### Retrieve the collective assessment or the original contributions
+
+The journal allows an authorized participant to ask different questions about the same claim:
+
+- **What is the network's current assessment?** Retrieve the weighted score and the counts of distinct forecast and empirical evidence groups.
+- **What did participants believe before observing the outcome?** Retrieve the assessment snapshot immediately before the first decisive empirical report was recorded.
+- **What did a particular laboratory support?** Match journal signers with their registered control group, and inspect their original forecasts for each claim, even if its reputation has fallen.
+- **How was a result established?** Follow the resolution to the accepted evidence and its curator, and inspect any separately recorded conflicting observations.
+- **How has a participant performed on resolved questions?** Retrieve their current domain-specific reputation and number of credited forecasts.
+
+The [core API](#core-api) exposes individual claims, the journal, identities and reputation. Institution-specific filtering is currently performed by the client using journal and registry lookups. Participants can apply their own trust policies or compare assessments from selected sources using the retrieved records.
+
+**Reputation affects the weight of a contribution, while recorded assessments remain available for inspection.** Key revocation also preserves the previously accepted record. The original signed forecasts, evidence and resolution remain accessible even as reputation changes and the current collective score is recalculated.
+
+Evidence artifacts may stay in external repositories. SCP records their cryptographic digests, source lineage and any submitted observations. A digest allows a reader with access to the artifact to check that its bytes match the referenced material. Determining whether the report is scientifically valid still requires scientific review.
 
 ## Authentication and reputation
 
