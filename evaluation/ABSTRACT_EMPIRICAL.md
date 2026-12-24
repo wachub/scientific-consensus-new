@@ -1,0 +1,13 @@
+# Scientific Consensus Protocol: Executable Evidence Provenance for Cross-Institutional Experimental Research
+
+**Theme:** Innovation in Research Administration
+
+Cross-institutional research requires distinguishing independently generated evidence from repeated records while retaining disagreements and uncertainty. We present Scientific Consensus Protocol (SCP), open-source software for collaborative scientific reasoning among institutions and AI agents. Its implemented infrastructure combines Ed25519-signed, content-addressed events, a transactional PostgreSQL ledger, versioned scientific measurement adapters, provenance-adjusted consensus, independently adjudicated reputation, and deterministic checking of resource-aware conditional workflow certificates.
+
+We evaluated SCP on published interlaboratory measurements from a 2023 ACS Synthetic Biology study (doi:10.1021/acssynbio.3c00150). We extracted 272 paired optical-density endpoints from 34 archived workbooks across nine experimental settings, conservatively grouped into eight institutional blocks. All source workbooks were checksum-verified. Across 32 retrospective threshold queries, the ledger preserved 128 supporting provenance components when 288 observation records were doubled through disclosed copies; 16 queries remained contested. A single common re-uploader, however, merged otherwise distinct components, identifying a limitation for repository-mediated evidence exchange.
+
+In leave-one-block-out evaluation of predictions derived from the recorded measurements, SCP's accuracy remained 95.09% and Brier loss 0.0657 across 1,792 paired interventions involving ten disclosed forecast copies. Majority voting yielded lower Brier loss (0.0461 without copies; 0.0543 with copies), while its accuracy declined to 93.44%. SCP's score was invariant to disclosed equal-prior copies. Separately, controlled synthetic benchmarks comprised 23,040 paired scenario–claim cases, 432 evidence challenges, and 960 conditional workflow certificates, accepting all 96 valid certificates and rejecting all 864 targeted invalid ones.
+
+The reproducible implementation, published-data importer, provenance audit trails, benchmark artifacts and Docker deployment offer practical infrastructure for auditable collaboration and research administration. The empirical case is retrospective: signatures and derived forecasts are demonstration records, not actual institutional attestations, and neither consensus nor conditional verification establishes scientific truth or physical feasibility.
+
+**Open-source software:** https://github.com/wachub/scientific-consensus-new

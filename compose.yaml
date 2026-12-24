@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/init_env.py}
       SCP_DB_PASSWORD: ${SCP_DB_PASSWORD:?Run python scripts/init_env.py}
     volumes:
-      - scp_routes_v1_data:/var/lib/postgresql/data
+      - scp_data:/var/lib/postgresql/data
       - ./db/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
       - ./db:/docker-entrypoint-initdb.d/schema:ro
     healthcheck:
@@ -45,4 +45,4 @@ services:
       timeout: 6s
       retries: 12
 volumes:
-  scp_routes_v1_data:
+  scp_data:

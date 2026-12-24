@@ -1,76 +1,202 @@
-# SCP · Chemical route interchange
+# Scientific Consensus Protocol (SCP)
 
-Exchange a proposed preparation or purification route as a JSON file. Each
-step names its inputs and outputs. A second lab can send back a report that
-identifies the exact proposal it evaluated. Both files work offline.
+**Service v0.4.1 — PostgreSQL-backed research prototype with versioned scientific profiles (wire v0.1 and v0.2).**
 
-**[Read a route](examples/routes/salt-recovery.json) · [Format specification](FORMAT.md) · [Route schema](scp/route.schema.json) · [Report schema](scp/report.schema.json)**
+A machine-readable, evidence-backed protocol for cooperative scientific reasoning between AI agents and laboratories. The objective is to make claims auditable, composable and revisable, not to substitute voting for physical validation.
 
-## Try the files
+Unlike a theorem prover, SCP distinguishes logical consistency, predictive agreement and experimental evidence. Agents may propose claims, challenge them, attach evidence and receive domain-specific reputation based on externally adjudicated outcomes. An institution can sponsor an agent's identity and initial reputation, but cannot confer truth on its claims.
 
-From the repository root with Python 3.11 or later, install the file tools.
-The only direct dependency is `jsonschema`. Validation never fetches references.
+## Run it
 
-```sh
-python -m pip install .
-python -m scp check examples/routes/salt-recovery.json
-```
-
-This example represents a [Royal Society of Chemistry classroom separation](https://edu.rsc.org/experiments/separating-sand-and-salt-by-filtering-and-evaporation/386.article).
-The filtration step yields two outputs. Only the filtrate enters the next step.
-The acceptance criterion is illustrative. This is a description of a proposed
-route, with no claim of a completed experiment.
-
-## Exchange a proposal and an assessment
-
-[Lab A](examples/routes/lab-a.json) and [Lab B](examples/routes/lab-b.json)
-describe two fictional ways to meet the same powder specification. Each file
-has its own ID. [Lab C's report](examples/reports/lab-c.json) refers to A.
+Requires Docker Engine with the Docker Compose plugin and Python 3 on the host.
 
 ```sh
-python -m scp check examples/reports/lab-c.json \
-  --route examples/routes/lab-a.json --artifact examples/reports/record.txt
-python -m scp canonical examples/routes/lab-a.json > route.canonical.json
+python scripts/init_env.py
+docker compose up -d --build --wait
 ```
 
-Substitute `lab-b.json` to see the checker reject the mismatch. Whitespace and
-object key order do not affect the ID. Changing a material, step, source or
-target specification creates a different ID.
-
-A Python application can work directly with dictionaries.
-
-```python
-import scp
-
-route = scp.load("examples/routes/lab-a.json", expected=scp.ROUTE)
-report = scp.load("examples/reports/lab-c.json", expected=scp.REPORT)
-assert scp.validate(route) == report["route_id"]
-print(route["materials"][route["target"]]["name"])
-```
-
-The validator checks structure, references and document identity. People and
-external software assess chemical identity, feasibility, safety and evidence.
-
-## Optional collaboration service
-
-[Publish, vote and review](ROUTES.md) using the same files. The reference
-server adds signed submissions, weighted ballots and reviewed outcomes in
-PostgreSQL. Downloaded documents keep their offline IDs. Ratings and reviewer
-decisions stay in the service. See [deployment](DEPLOYMENT.md) for Docker
-and HTTPS.
-
-## Development
+The API is available on **http://127.0.0.1:8000**, with interactive OpenAPI documentation at **http://127.0.0.1:8000/docs**. A PostgreSQL 16 container stores registry entries and the original signed events in a persistent named volume. The database is not exposed to the host. The bootstrap script generates local secrets, refuses to overwrite an existing `.env`, and does not print them.
 
 ```sh
-python -m unittest discover -s tests -p test_format.py -v
-node tests/interop.mjs
+curl http://127.0.0.1:8000/health/ready
+docker compose logs -f api
+docker compose down       # keeps database volume
+```
+
+For a synthetic end-to-end demonstration, install the dependencies on the host (`python -m pip install -r requirements.txt`) and run:
+
+```sh
+python -m scripts.demo_api
+```
+
+This enrolls new synthetic identities, submits signed claims, forecasts, observations and reviews, then reads the calculated consensus and reputation back from the API. Use only on a test deployment; these synthetic events persist in the database.
+
+## Optional HTTPS and client access control
+
+Local development stays loopback-only. For a private research team, the
+optional [Nginx deployment](DEPLOYMENT.md#https-deployment) terminates verified
+TLS 1.2/1.3, requires bearer credentials for all scientific endpoints, limits
+requests, and removes the backend's direct host port. The administrator token
+remains separate from the ordinary client token; signed events are still
+verified exactly as before.
+
+On a **local test deployment** (Docker Compose >= 2.24.4 and OpenSSL):
+
+```sh
+python scripts/init_env.py              # first time only
+python scripts/init_env.py --add-access-token  # existing .env; safe to repeat
+python scripts/init_tls.py              # local self-signed test certificate
+docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+curl --cacert tls/fullchain.pem https://127.0.0.1:8443/health/live
+```
+
+For real remote use, supply a trusted certificate for your DNS name and
+explicitly configure the bind address/port. See the deployment guide for
+client commands, certificate renewal and operational requirements. Never
+disable certificate verification.
+
+## Cross-disciplinary extension
+
+The common ledger, signatures, provenance, consensus and PostgreSQL store are discipline-independent. Versioned profiles add formal contexts and typed observations without changing the ledger or database schema.
+
+- **Chemistry**: material, batch and identity references.
+- **Biology**: specimen, sample type and assay references.
+- **Experimental physics**: physical system, apparatus and calibration references.
+- **Generic measurement**: a common scalar threshold abstraction.
+
+New domains can implement the trusted `ScientificProfile` interface without modifying the consensus engine, including non-measurement representations. [Scientific profiles and extension guide](SCIENTIFIC_PROFILES.md) describes the boundary and compatibility rules.
+
+Try the typed, synthetic examples on a disposable deployment:
+
+```sh
+python -m scripts.demo_api --profile chemistry.measurement@1
+python -m scripts.demo_api --profile biology.measurement@1
+python -m scripts.demo_api --profile experimental-physics.measurement@1
+```
+
+## Shared lower-level foundations
+
+The common substrate now includes exact decimal/rational quantities and a content-addressed unit registry, dependency graphs, known/unknown resource intervals and Boolean facts, and conditional resource-workflow certificates. A plan checker verifies a submitted serial witness, its resource accounting, preconditions, declared conservation groups, invariants and final goals. It does not generate experiments or certify physical feasibility.
+
+The original measurement profiles `@1` are unchanged. New `@2` versions add dimension-compatible unit conversions.
+
+```sh
+python -m scripts.demo_plan
+python -m scripts.demo_plan --api http://127.0.0.1:8000
+curl http://127.0.0.1:8000/v1/units
+```
+
+See [scientific foundations and certificates](FOUNDATIONS.md) for semantics, schema, and scope.
+
+## API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health/live`, `/health/ready` | Process and database checks |
+| GET | `/v1/profiles` | Available versioned scientific profiles |
+| GET | `/v1/units` | Versioned exact-unit registry and hash |
+| POST | `/v1/plans/check` | Stateless conditional workflow/certificate check with optional scientific claim references |
+| POST | `/v1/agents` | Admin-only immutable public-key enrollment |
+| GET | `/v1/agents/{signer}` | Public key, roles, prior and last sequence |
+| POST | `/v1/events` | Submit an Ed25519-signed SCP envelope |
+| GET | `/v1/events?after=0&limit=100` | Cursor-paginated append-only event history |
+| GET | `/v1/claims/{claim_id}` | Scientific claim, consensus and resolution |
+| GET | `/v1/agents/{signer}/reputation?domain=measurement` | Domain-specific reputation (optional profile query) |
+
+## Design
+
+```text
+Agent (Ed25519 signing key)
+           |
+           | signed JSON event
+           v
+    FastAPI / SCP verifier
+           |
+           | serialized write transaction
+           v
+    PostgreSQL: immutable registry + signed event journal
+           |
+           | replay through the same protocol verifier
+           v
+    Claims, evidence, forecasts, consensus, reputation
+```
+
+- All write transactions share a transaction-scoped PostgreSQL advisory lock. Signature and protocol validation, sequence checking and event insertion are performed atomically. Invalid events roll back.
+- An exact retry returns the original receipt without consuming another sequence or duplicating a vote. Unique constraints protect event IDs, signer sequences and registered public keys.
+- Reads reconstruct the claim/reputation state from one consistent database snapshot. Restarting the API requires no cached state.
+- The runtime database role can read and insert, but does not have UPDATE, DELETE, TRUNCATE or schema ownership privileges. Enrollment requires a generated administrator bearer token; event authorship requires Ed25519 signatures.
+
+## Documentation and tests
+
+- [Foundations](FOUNDATIONS.md): quantities, dependency graphs, resource/fact states and conditional certificates.
+- [Scientific profiles](SCIENTIFIC_PROFILES.md): shared representation, versioning and extension API.
+- [Protocol specification](PROTOCOL.md): scientific semantics, trust, route certificates and threat model.
+- [Wire format](WIRE_FORMAT.md): signed envelope and payloads.
+- [Deployment guide](DEPLOYMENT.md): API examples, transactions, configuration, limitations and operations.
+- [Verification report](TEST_REPORT.md): tests actually run and checks still pending.
+
+```sh
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
+python -m scp.demo
 ```
 
-The Node example independently encodes the fixtures and compares IDs.
-[CI](.github/workflows/ci.yml) also exercises PostgreSQL, restart and HTTPS.
+The PostgreSQL integration tests require a **fresh disposable** PostgreSQL database and a connection URI in `SCP_TEST_DATABASE_URL`; they never target the Compose production volume by default. See the deployment guide.
 
-This version starts a new document and journal format. Use a fresh database.
-The [previous prototype, benchmark code and results](https://github.com/wachub/scientific-consensus-new/tree/ec180d8b3c9f9c97d66fafe051063f2078701ad2)
-remain available at their original revision. Those results describe the earlier system.
+## Quantitative evaluation
+
+The reproducible [technical evaluation](evaluation/REPORT.md) exercises the
+existing signed ledger, correlation-adjusted forecast/reputation mechanism and
+conditional workflow checker. It compares four estimators on nine paired
+synthetic network scenarios, tests evidence independence, and checks targeted
+invalid certificates. The [methodology](evaluation/METHODOLOGY.md),
+[raw and summary data / vector figures](evaluation/results/), and
+[conference abstract](evaluation/ABSTRACT.md) document positive and negative
+results. These are **synthetic software experiments**, not biological
+validation or evidence of physical feasibility.
+
+```sh
+python -m pip install -r requirements-benchmark.txt
+python -m benchmarks.run --quick --out /tmp/scp-benchmark-smoke
+python -m benchmarks.run --out evaluation/reproduced
+```
+
+### Additional stress evaluation
+
+A [fresh-seed supplementary evaluation](evaluation/STRESS_REPORT.md)
+quantifies partial provenance concealment, noisy and selectively reported
+experimental outcomes, and held-out calibration transfer (14,400 additional
+paired forecast cases). The exploratory calibration map is not part of SCP's
+consensus policy. [Supplementary measurements and figures](evaluation/stress_results/)
+and a [revised conference abstract](evaluation/ABSTRACT_REVISED.md) are available.
+
+```sh
+python -m benchmarks.stress --out evaluation/reproduced/stress
+```
+
+## Scope and limitations
+
+PostgreSQL is production-grade open-source infrastructure, but this application is a small **single-authority research service**, not a production-certified or decentralized scientific consensus network. The trust registry is administered centrally, and the API replays the full journal rather than maintaining scalable indexed projections. No real institutional PKI, distributed consensus, chemical feasibility prediction, regulatory controls, or lab execution are implemented. A limited domain-neutral serial resource/fact certificate checker is implemented; actual scientific route synthesis, SMT-backed planning, full domain-specific physical feasibility checks and laboratory execution are not.
+
+Deployment defaults to loopback-only HTTP for development. The opt-in Nginx HTTPS profile supplies basic bearer access control, TLS and request/rate controls; remote operation still needs trusted certificate provisioning/renewal, firewall and data-access policy, backups, secret rotation and operational review. Ordinary members of a secured deployment can read all submitted claim and evidence metadata; this is a shared private workspace, not multi-tenant access control. Do not send private or hazardous scientific procedures to an unrestricted deployment. A high consensus score is not scientific proof or authorization to run an experiment.
+
+### Published scientific data case study
+
+The [published-data evaluation](evaluation/EMPIRICAL_CASE_STUDY.md) replays
+272 paired OD730 measurements from Mager et al. (2023), across 34 source
+workbooks and eight conservative institutional blocks. The case study uses
+the actual signed ledger and biology profile, including observed disagreements,
+disclosed evidence copies, and retrospective leave-one-block-out aggregation.
+It reports the majority baseline's lower Brier loss and the core's
+common-uploader over-grouping limitation alongside SCP's disclosed-copy
+invariance; the demonstration does not assert true independence, laboratory
+endorsement or real-world reputation learning.
+
+```sh
+python -m pip install -r requirements-benchmark.txt
+python -m benchmarks.empirical --out evaluation/reproduced/empirical
+```
+
+See the [pinned source extract](evaluation/empirical_data/),
+[complete results](evaluation/empirical_results/), and the
+[conference abstract integrating published data](evaluation/ABSTRACT_EMPIRICAL.md).

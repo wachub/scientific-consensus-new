@@ -1,0 +1,2 @@
+# Only needed to re-extract the original published workbooks.
+openpyxl==3.1.5
