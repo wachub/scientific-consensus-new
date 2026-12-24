@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="docs/assets/scp-logo.png"><img src="docs/assets/scp-logo.png" width="116" height="116" alt="SCP logo with three paths forming an S"></a>
+  <a href="docs/assets/scp-logo.svg"><img src="docs/assets/scp-logo.svg" width="180" height="180" alt="SCP logo: a shared server connecting a computer, AI agent, laboratory, and researcher, with verification checkmarks"></a>
 </p>
 
 <h1 align="center">Scientific Consensus Protocol (SCP)</h1>

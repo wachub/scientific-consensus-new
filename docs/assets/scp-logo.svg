@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="title description">
+  <title id="title">Scientific Consensus Protocol</title>
+  <desc id="description">A central server connected to a computer, an AI agent, a laboratory, and a researcher. Teal checkmarks designate verification.</desc>
+  <rect width="1254" height="1254" fill="#faf6ef"/>
+  <g fill="none" stroke="#293e50" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Four equal links under their respective modules. -->
+    <g stroke-width="11">
+      <path d="M448 456 532 551"/>
+      <path d="M806 456 722 551"/>
+      <path d="M448 797 532 703"/>
+      <path d="M806 797 722 703"/>
+    </g>
+    <!-- Identical peripheral module frames. -->
+    <g fill="#faf6ef" stroke-width="15">
+      <rect x="301" y="325" width="164" height="148" rx="24"/>
+      <rect x="789" y="325" width="164" height="148" rx="24"/>
+      <rect x="301" y="781" width="164" height="148" rx="24"/>
+      <rect x="789" y="781" width="164" height="148" rx="24"/>
+    </g>
+    <!-- Computer. -->
+    <g stroke-width="9">
+      <rect x="328" y="359" width="110" height="66" rx="8"/>
+      <path d="M383 427v19m-26 0h52"/>
+    </g>
+    <path d="m367 393 11 11 23-23" stroke="#488f85" stroke-width="9"/>
+    <!-- AI agent. -->
+    <g stroke-width="8">
+      <path d="M871 368v13"/>
+      <rect x="830" y="382" width="82" height="62" rx="20"/>
+      <path d="M829 402h-7q-7 0-7 8v6q0 8 7 8h7m84-22h7q7 0 7 8v6q0 8-7 8h-7"/>
+      <circle cx="871" cy="356" r="10" stroke="#488f85"/>
+    </g>
+    <g fill="#293e50" stroke="none">
+      <circle cx="854" cy="413" r="8.5"/>
+      <circle cx="888" cy="413" r="8.5"/>
+    </g>
+    <!-- Laboratory. -->
+    <g stroke-width="9">
+      <path d="M361 805h44m-35 0v31l-31 51q-10 18 8 18h72q18 0 8-18l-31-51v-31"/>
+      <path d="M349 873q16-9 33-2t35 0" stroke="#488f85"/>
+    </g>
+    <!-- Individual researcher. -->
+    <g stroke-width="8.5">
+      <circle cx="871" cy="833" r="24"/>
+      <path d="M818 911q2-32 18-42 8-6 20-8l15 31 15-31q12 2 20 8 16 10 18 42"/>
+      <path d="m855 863-7 23 10 8m28-31 7 23-10 8m-13-3v20m-32-11h10"/>
+    </g>
+    <path d="m908 817 9 9 17-19" stroke="#488f85" stroke-width="8.5"/>
+    <!-- Shared two-bay server. -->
+    <rect x="522" y="546" width="210" height="162" rx="24" fill="#faf6ef" stroke-width="15"/>
+    <path d="M525 627h204" stroke-width="13"/>
+    <g stroke-width="10">
+      <path d="M559 576h54m-54 24h54m-54 55h54m-54 24h54"/>
+    </g>
+    <!-- Verification tick moved from the upper-left link into the server. -->
+    <path d="m658 586 14 14 29-29" stroke="#488f85" stroke-width="10"/>
+  </g>
+</svg>
