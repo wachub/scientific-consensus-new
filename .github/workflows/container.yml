@@ -10,23 +10,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build --label org.opencontainers.image.source=https://github.com/wachub/scientific-consensus-protocol -t scp-local .
-      - name: Smoke-test image imports
+      - name: Build API and database images
+        run: |
+          docker build --label org.opencontainers.image.source=https://github.com/wachub/scientific-consensus-protocol -t scp-local .
+          docker build --label org.opencontainers.image.source=https://github.com/wachub/scientific-consensus-protocol -t scp-db-local db
+      - name: Smoke-test API imports
         run: docker run --rm --entrypoint python scp-local -c "import scp.api; import uvicorn"
+      - name: Verify database initialization
+        run: |
+          docker run -d --name scp-db-test -e POSTGRES_USER=scp_owner -e POSTGRES_DB=scp -e POSTGRES_PASSWORD=ci-only -e SCP_DB_PASSWORD=ci-app-only scp-db-local
+          for i in $(seq 1 60); do
+            if docker exec scp-db-test psql -h 127.0.0.1 -U scp_owner -d scp -c "SELECT 1 FROM scp.schema_version" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec scp-db-test psql -h 127.0.0.1 -U scp_owner -d scp -v ON_ERROR_STOP=1 -c "SELECT 1 FROM scp.schema_version" -c "SELECT 1 FROM pg_roles WHERE rolname='scp_api'"
+          docker rm -f scp-db-test
       - name: Log in to GitHub Container Registry
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Publish image
+      - name: Publish images
         env:
-          IMAGE: ghcr.io/wachub/scientific-consensus-protocol
           COMMIT_SHA: ${{ github.sha }}
           BRANCH: ${{ github.ref_name }}
         run: |
-          docker tag scp-local "$IMAGE:sha-$COMMIT_SHA"
-          docker push "$IMAGE:sha-$COMMIT_SHA"
-          if [ "$BRANCH" = "main" ]; then
-            docker tag scp-local "$IMAGE:latest"
-            docker push "$IMAGE:latest"
-          fi
+          for pair in "scp-local scientific-consensus-protocol" "scp-db-local scientific-consensus-protocol-postgres"; do
+            read -r local_image name <<< "$pair"
+            image="ghcr.io/wachub/$name"
+            docker tag "$local_image" "$image:sha-$COMMIT_SHA"
+            docker push "$image:sha-$COMMIT_SHA"
+            if [ "$BRANCH" = "main" ]; then
+              docker tag "$local_image" "$image:latest"
+              docker push "$image:latest"
+            fi
+          done

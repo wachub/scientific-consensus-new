@@ -1,0 +1,46 @@
+services:
+  db:
+    image: ghcr.io/wachub/scientific-consensus-protocol-postgres:${SCP_IMAGE_TAG:?Set SCP_IMAGE_TAG to a published tag}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scp_owner
+      POSTGRES_DB: scp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      SCP_DB_PASSWORD: ${SCP_DB_PASSWORD:?Set SCP_DB_PASSWORD}
+    volumes:
+      - scp_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U scp_owner -d scp"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    image: ghcr.io/wachub/scientific-consensus-protocol:${SCP_IMAGE_TAG:?Set SCP_IMAGE_TAG to a published tag}
+    restart: unless-stopped
+    environment:
+      SCP_DB_HOST: db
+      SCP_DB_NAME: scp
+      SCP_DB_USER: scp_api
+      SCP_DB_PASSWORD: ${SCP_DB_PASSWORD:?Set SCP_DB_PASSWORD}
+      SCP_ADMIN_TOKEN: ${SCP_ADMIN_TOKEN:?Set SCP_ADMIN_TOKEN}
+      SCP_MAX_EVENTS: ${SCP_MAX_EVENTS:-10000}
+      SCP_MAX_AGENTS: ${SCP_MAX_AGENTS:-1000}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SCP_PORT:-8000}:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).read()"]
+      interval: 5s
+      timeout: 6s
+      retries: 12
+volumes:
+  scp_data:

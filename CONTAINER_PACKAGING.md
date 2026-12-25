@@ -1,25 +1,35 @@
 # Container packaging
 
-The existing Dockerfile builds the SCP API. The GitHub Actions workflow
-`.github/workflows/container.yml` builds the image, checks Python imports and
-publishes a commit-tagged image to GitHub Container Registry (GHCR).
-Pushes to main also update the `latest` tag. The packaging branch publishes
-commit tags only.
+The packaged deployment uses two images on a private Compose network. The API
+and PostgreSQL have separate lifecycles. The database image initializes the
+existing schema and restricted API role on a fresh data volume.
 
-Image: `ghcr.io/wachub/scientific-consensus-protocol`
+From a checkout of this branch, generate runtime credentials once:
 
 ```sh
-docker pull ghcr.io/wachub/scientific-consensus-protocol:sha-<commit-sha>
+python scripts/init_env.py
 ```
 
-For private packages, authenticate to GHCR with a classic personal access
-token with `read:packages` permission before pulling. Package visibility is
-managed in GitHub package settings.
+Set the same published commit tag for both images in your shell, then start:
 
-The image contains the API only. A running PostgreSQL database, database
-credentials and an administrator token are still required. See
-`compose.yaml` and `DEPLOYMENT.md` for the existing deployment configuration.
-The Compose configuration currently builds locally. To use the published
-image, replace the API service's `build: .` with
-`image: ghcr.io/wachub/scientific-consensus-protocol:sha-<commit-sha>`
-in your deployment copy of the Compose file. Keep credentials outside images.
+```sh
+export SCP_IMAGE_TAG=sha-<published-commit-sha>
+docker compose -f compose.packaged.yaml pull
+docker compose -f compose.packaged.yaml up -d --wait
+```
+
+Replace the placeholder with the full SHA from a successful container workflow
+run. The main branch also publishes a moving `latest` tag after merging this
+workflow. Keep `.env` private. Existing credentials must match the existing
+volume. Initialization runs only when the database volume is empty.
+
+For private packages, log in to ghcr.io using a classic personal access token
+with `read:packages` before pulling. Package visibility is managed in GitHub.
+
+The API is available at http://127.0.0.1:8000 by default. The database has no
+host port. This Compose file is for local use. See `DEPLOYMENT.md` for HTTPS
+and access controls. Stop with `docker compose -f compose.packaged.yaml down`
+to retain the database volume. Removing the volume deletes its data.
+
+The workflow builds and checks both images before publishing. The packaging
+branch publishes commit tags only.
